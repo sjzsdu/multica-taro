@@ -22,7 +22,7 @@ import { errorMessage } from '@/api/client'
 import type { ListIssuesParams, Issue } from '@/api/types'
 import { TabBadge } from '@/components/tab-badge'
 import { ListSkeleton } from '@/components/skeleton'
-import { formatDate, isOverdue, priorityMeta, STATUS_ORDER } from '@/utils/format'
+import { formatDate, isOverdue, STATUS_ORDER } from '@/utils/format'
 import './index.scss'
 
 type QuickView = 'all' | 'mine' | 'in_progress' | 'done'
@@ -55,7 +55,6 @@ function IssueCard({
   onLongPress: () => void
 }) {
   const assignee = findActor(issue.assignee_type, issue.assignee_id)
-  const priority = priorityMeta(issue.priority)
   const overdue = isOverdue(issue.due_date)
 
   return (
@@ -112,10 +111,6 @@ function IssueCard({
           )}
         </View>
       </View>
-
-      {priority.rank >= 3 ? (
-        <View className='issue-card__priority-flag' style={{ background: priority.color }} />
-      ) : null}
     </View>
   )
 }

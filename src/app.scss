@@ -10,18 +10,19 @@
  * for `page` (mini programs). Keeping them as separate rules avoids a selector
  * list that a mini-program compiler could drop wholesale. */
 @mixin design-tokens {
-  --bg: #f5f6f8;
+  --bg: #f4f6fa;
   --surface: #ffffff;
-  --surface-muted: #f9fafb;
-  --surface-sunken: #f2f4f7;
-  --text: #101828;
-  --text-secondary: #475467;
-  --text-tertiary: #98a2b3;
-  --border: #eaecf0;
-  --border-strong: #d0d5dd;
+  --surface-muted: #f8fafc;
+  --surface-sunken: #eef2f7;
+  --text: #0f172a;
+  --text-secondary: #475569;
+  --text-tertiary: #94a3b8;
+  --border: #e8ecf2;
+  --border-strong: #d4dae3;
   --primary: #4c84ff;
   --primary-strong: #2f6bff;
   --primary-soft: #eef4ff;
+  --on-primary: #ffffff;
   --danger: #d92d20;
   --danger-soft: #fef3f2;
   --success: #12b76a;
@@ -30,10 +31,11 @@
   --radius-md: 14px;
   --radius-lg: 20px;
   --radius-xl: 28px;
-  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 6px 20px rgba(16, 24, 40, 0.04);
-  --shadow-sheet: 0 -12px 40px rgba(16, 24, 40, 0.18);
+  --shadow-card: 0 1px 2px rgba(15, 23, 42, 0.05), 0 6px 16px -6px rgba(15, 23, 42, 0.1);
+  --shadow-sheet: 0 -12px 40px rgba(15, 23, 42, 0.18);
   --skeleton-base: #eef1f5;
   --skeleton-highlight: #f7f8fa;
+  --tabbar-bg: rgba(255, 255, 255, 0.96);
   /* Global text scale, changed from Settings → 外观 (H5 reads this at runtime).
    * The previous "特大" (1.24) is now the baseline. */
   --font-scale: 1.24;
@@ -87,17 +89,12 @@ body {
 
 .taro-tabbar__tabbar {
   border-top: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.96) !important;
+  background: var(--tabbar-bg) !important;
   backdrop-filter: blur(12px);
 }
 
-html.theme-dark .taro-tabbar__tabbar {
-  background: rgba(23, 26, 33, 0.96) !important;
-  border-top-color: var(--border);
-}
-
 .taro-tabbar__tabbar .weui-tabbar__item {
-  color: #98a2b3;
+  color: var(--text-tertiary);
 }
 
 .taro-tabbar__tabbar .weui-tabbar__item.weui-bar__item_on {
@@ -228,26 +225,28 @@ html.density-comfortable {
  * Every component reads its colours from the tokens above, so overriding
  * them here is enough for cards, sheets, inputs and Markdown. */
 html.theme-dark {
-  --bg: #0f1115;
-  --surface: #171a21;
-  --surface-muted: #1c2027;
-  --surface-sunken: #22262f;
-  --text: #f2f4f7;
-  --text-secondary: #b6becb;
-  --text-tertiary: #8b93a3;
-  --border: #2a2f3a;
-  --border-strong: #3a4150;
+  --bg: #0b0e14;
+  --surface: #14181f;
+  --surface-muted: #1a1f28;
+  --surface-sunken: #212734;
+  --text: #f1f5f9;
+  --text-secondary: #aab4c4;
+  --text-tertiary: #7c8798;
+  --border: #242b36;
+  --border-strong: #333c4a;
   --primary: #6b9bff;
   --primary-strong: #8ab0ff;
   --primary-soft: #1b2b4d;
+  --on-primary: #ffffff;
   --danger: #f97066;
   --danger-soft: #3a1d1d;
   --success: #32d583;
   --warning: #fdb022;
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 6px 20px rgba(0, 0, 0, 0.35);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.5), 0 8px 24px -8px rgba(0, 0, 0, 0.6);
   --shadow-sheet: 0 -12px 40px rgba(0, 0, 0, 0.5);
   --skeleton-base: #22262f;
   --skeleton-highlight: #2d323d;
+  --tabbar-bg: rgba(20, 24, 31, 0.96);
 }
 
 html.theme-dark,

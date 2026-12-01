@@ -88,7 +88,6 @@
     margin-bottom: 12px;
     padding: 4px 16px;
     background: var(--surface);
-    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
 
@@ -395,7 +394,7 @@
 
   &__attachment-mask-text {
     font-size: 10px;
-    color: #fff;
+    color: var(--on-primary);
   }
 
   &__attachment-remove {
@@ -414,7 +413,7 @@
   &__attachment-remove-text {
     font-size: 13px;
     line-height: 1;
-    color: #fff;
+    color: var(--on-primary);
   }
 
   &__attach {
@@ -478,7 +477,7 @@
     align-items: flex-end;
     background: var(--surface-sunken);
     border: 1px solid transparent;
-    border-radius: 20px;
+    border-radius: var(--radius-lg);
     transition: background 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 
     &.is-focused {
@@ -530,7 +529,7 @@
     min-width: 56px;
     height: 38px;
     padding: 0 14px;
-    border-radius: 19px;
+    border-radius: 999px;
     background: var(--surface-sunken);
     flex-shrink: 0;
     transition: background 0.16s ease, box-shadow 0.16s ease;
@@ -552,7 +551,7 @@
   }
 
   &__send.is-active &__send-text {
-    color: #fff;
+    color: var(--on-primary);
   }
 }
 
@@ -823,7 +822,7 @@
 
   &__comment.is-reply &__comment-content {
     background: var(--surface);
-    border: 1px solid var(--border);
+    border-color: transparent;
   }
 }
 
@@ -867,22 +866,23 @@
   }
 }
 
-/* Each top-level comment is its own segment card, so the feed reads as
- * distinct rounds separated by the collapsible activity runs — matching the
- * desktop issue view. */
+/* Each comment round is a tinted block inside the card. Depth comes from
+ * background contrast, not nested borders — keeps the feed calm. */
 .timeline__segment {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 12px 14px;
+  gap: 16px;
+  padding: 14px;
   background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--radius-lg);
 
-  /* Continuation comments inside a round are separated by a hairline. */
-  .timeline__comment + .timeline__comment {
-    padding-top: 14px;
-    border-top: 1px solid var(--border);
+  /* Bubbles read as raised cards against the tinted round. */
+  .timeline__comment-content {
+    background: var(--surface);
+  }
+
+  .timeline__comment.is-reply .timeline__comment-content {
+    background: var(--surface);
   }
 }
 
@@ -899,11 +899,15 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 12px 16px;
-  background: var(--surface);
-  border: 1px dashed var(--primary);
-  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--primary-soft);
+  border-radius: var(--radius-lg);
   cursor: pointer;
+  transition: transform 0.16s ease, opacity 0.16s ease;
+
+  &:active {
+    transform: scale(0.99);
+  }
 
   &.is-pending {
     opacity: 0.6;
@@ -918,7 +922,8 @@
 
 .detail__new-round-bar-hint {
   font-size: 12px;
-  color: var(--text-tertiary);
+  color: var(--primary);
+  opacity: 0.72;
 }
 
 .timeline__activity-toggle {

@@ -30,6 +30,14 @@
   &--lg &__text { font-size: 20px; }
 }
 
+html.theme-dark .ui-avatar--fallback {
+  background: linear-gradient(135deg, #26344f, #34456b);
+}
+
+html.theme-dark .ui-avatar__text {
+  color: #c9dbff;
+}
+
 /* Status badge ----------------------------------------------------------- */
 .ui-status {
   display: inline-flex;
@@ -79,7 +87,7 @@
   padding: 0 5px;
   border-radius: 999px;
   background: var(--primary);
-  color: #fff;
+  color: var(--on-primary);
   font-size: 11px;
   font-weight: 600;
   line-height: 18px;
@@ -113,11 +121,11 @@
   }
 
   &.is-active {
-    background: var(--text);
-    border-color: var(--text);
+    background: var(--primary);
+    border-color: var(--primary);
 
     .ui-chip__text {
-      color: var(--surface);
+      color: var(--on-primary);
       font-weight: 600;
     }
   }
@@ -477,11 +485,11 @@ html.ui-sheet-open .taro_page.taro_page_show {
 
   &__title {
     display: block;
-    font-size: calc(26px * var(--font-scale));
-    font-weight: 800;
-    letter-spacing: -0.6px;
+    font-size: calc(22px * var(--font-scale));
+    font-weight: 700;
+    letter-spacing: -0.4px;
     color: var(--text);
-    line-height: 1.2;
+    line-height: 1.25;
   }
 
   &__subtitle {
@@ -506,14 +514,14 @@ html.ui-sheet-open .taro_page.taro_page_show {
   gap: 8px;
   height: 48px;
   padding: 0 20px;
-  border-radius: 16px;
+  border-radius: var(--radius-md);
   background: var(--primary);
   transition: opacity 0.16s ease;
 
   &__label {
     font-size: calc(15px * var(--font-scale));
     font-weight: 600;
-    color: #fff;
+    color: var(--on-primary);
   }
 
   &--danger {

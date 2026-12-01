@@ -16,3 +16,4 @@ dist/
 # WeChat DevTools local settings and upload keys
 project.private.config.json
 private.*.key
+.trae

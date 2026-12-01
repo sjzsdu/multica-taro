@@ -16,8 +16,8 @@
 
   &__intro {
     display: block;
-    padding: 0 4px 14px;
-    font-size: 12px;
+    padding: 0 4px 16px;
+    font-size: calc(13px * var(--font-scale));
     line-height: 1.6;
     color: var(--text-tertiary);
   }
@@ -25,21 +25,21 @@
   &__list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
 
   &__item {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 14px 16px;
+    padding: 16px;
     background: var(--surface);
-    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
+    transition: background 0.16s ease, transform 0.16s ease;
 
     &.is-active {
-      border-color: var(--primary);
+      background: var(--primary-soft);
     }
 
     &:active {
@@ -54,42 +54,48 @@
 
   &__name {
     display: block;
-    font-size: 15px;
+    font-size: calc(15px * var(--font-scale));
     font-weight: 600;
     color: var(--text);
   }
 
   &__slug {
     display: block;
-    margin-top: 2px;
-    font-size: 12px;
+    margin-top: 4px;
+    font-size: calc(11px * var(--font-scale));
     color: var(--text-tertiary);
   }
 
   &__right {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
 
   &__badge {
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale));
     font-weight: 600;
     color: var(--primary);
     background: var(--primary-soft);
-    padding: 3px 9px;
+    padding: 4px 8px;
     border-radius: 999px;
   }
 
   &__refresh {
-    padding: 10px 22px;
+    padding: 12px 20px;
     border-radius: 999px;
     background: var(--surface);
     border: 1px solid var(--border-strong);
+    transition: background 0.16s ease, opacity 0.16s ease;
+
+    &:active {
+      background: var(--surface-sunken);
+      opacity: 0.9;
+    }
   }
 
   &__refresh-text {
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale));
     font-weight: 600;
     color: var(--text);
   }
