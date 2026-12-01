@@ -171,6 +171,8 @@ export interface TimelineEntry {
   details?: Record<string, unknown>
   content?: string
   parent_id?: string | null
+  /** Agent task/run that produced this comment; ties a round's replies together. */
+  source_task_id?: string | null
   updated_at?: string
   revision?: number
   comment_type?: string

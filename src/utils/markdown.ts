@@ -1,3 +1,5 @@
+import { getApiBaseUrl } from '@/api'
+
 export interface MarkdownHeading {
   id: string
   level: number
@@ -11,12 +13,23 @@ export interface MarkdownTableBlock {
 }
 
 export interface MarkdownBlock {
-  type: 'heading' | 'paragraph' | 'list' | 'quote' | 'code' | 'space' | 'divider' | 'table'
+  type:
+    | 'heading'
+    | 'paragraph'
+    | 'list'
+    | 'quote'
+    | 'code'
+    | 'space'
+    | 'divider'
+    | 'table'
+    | 'image'
   text: string
   level?: number
   id?: string
   headers?: string[]
   rows?: string[][]
+  src?: string
+  alt?: string
 }
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/
@@ -24,6 +37,24 @@ const LIST_RE = /^\s*[-*+]\s+(.*)$/
 const ORDERED_LIST_RE = /^\s*\d+\.\s+(.*)$/
 const QUOTE_RE = /^>\s?(.*)$/
 const DIVIDER_RE = /^\s*([-*_])\1{2,}\s*$/
+// Inline / standalone image syntax: ![alt](url "optional title").
+const MD_IMAGE_RE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
+// Raw <img src="..."> often pasted straight into comments.
+const HTML_IMAGE_RE = /<img[^>]*\bsrc=["']([^"']+)["'][^>]*>/i
+
+/**
+ * Turns a possibly-relative media path into something an <Image> can load.
+ * Server-relative paths (`/api/...`) get the API base prefixed; absolute and
+ * data/blob URLs pass through untouched.
+ */
+export function resolveMediaUrl(url?: string | null): string {
+  if (!url) return ''
+  if (/^(https?:|data:|blob:)/i.test(url)) return url
+  if (url.startsWith('//')) return `https:${url}`
+  const base = getApiBaseUrl().replace(/\/+$/, '')
+  return url.startsWith('/') ? `${base}${url}` : `${base}/${url}`
+}
+
 
 function isTableRow(line: string): boolean {
   return line.trim().startsWith('|') && line.trim().endsWith('|')
@@ -40,6 +71,44 @@ function splitTableRow(line: string): string[] {
     .replace(/\|$/, '')
     .split('|')
     .map((cell) => cell.trim())
+}
+
+/**
+ * Splits a single line into paragraph / image blocks so images pasted into a
+ * comment (markdown `![]()` or a raw `<img>` tag) actually render instead of
+ * showing up as literal text.
+ */
+function pushLineWithImages(line: string, blocks: MarkdownBlock[]): void {
+  const hasMarkdownImage = /!\[[^\]]*\]\(/.test(line)
+  const hasHtmlImage = HTML_IMAGE_RE.test(line)
+  if (!hasMarkdownImage && !hasHtmlImage) {
+    blocks.push({ type: 'paragraph', text: line.trim() })
+    return
+  }
+
+  MD_IMAGE_RE.lastIndex = 0
+  let last = 0
+  let matched = false
+  let match: RegExpExecArray | null
+  while ((match = MD_IMAGE_RE.exec(line)) !== null) {
+    matched = true
+    const before = line.slice(last, match.index).trim()
+    if (before) blocks.push({ type: 'paragraph', text: before })
+    blocks.push({ type: 'image', text: '', alt: match[1], src: match[2] })
+    last = match.index + match[0].length
+  }
+  if (matched) {
+    const rest = line.slice(last).trim()
+    if (rest) blocks.push({ type: 'paragraph', text: rest })
+    return
+  }
+
+  const htmlMatch = HTML_IMAGE_RE.exec(line)
+  if (htmlMatch) {
+    blocks.push({ type: 'image', text: '', src: htmlMatch[1] })
+    return
+  }
+  blocks.push({ type: 'paragraph', text: line.trim() })
 }
 
 /**
@@ -147,7 +216,7 @@ export function parseMarkdown(markdown: string): {
       continue
     }
 
-    blocks.push({ type: 'paragraph', text: line.trim() })
+    pushLineWithImages(line, blocks)
     index += 1
   }
 

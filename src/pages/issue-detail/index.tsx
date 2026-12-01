@@ -36,7 +36,7 @@ import {
   PRIORITY_ORDER,
   STATUS_ORDER,
 } from '@/utils/format'
-import { parseMarkdown } from '@/utils/markdown'
+import { parseMarkdown, resolveMediaUrl } from '@/utils/markdown'
 import { MarkdownBody, commentPreview } from '@/components/markdown'
 import './index.scss'
 
@@ -64,18 +64,45 @@ const detailScrollPositions = new Map<string, number>()
 const TIMELINE_PAGE_SIZE = 40
 
 /**
- * A row in the segmented timeline: either one comment (a segment card) or a
- * run of consecutive activity entries folded into a single "N 条动态" row.
- * Mirrors the desktop client's comment/activity grouping so status churn
- * between comments collapses instead of flooding the feed.
+ * A row in the segmented timeline: a "segment" card holding one comment thread
+ * (the root comment plus every continuation reply hanging off it), or a run of
+ * consecutive activity entries folded into a single "N 条动态" row.
+ *
+ * Grouping by thread root matches the desktop view: an agent round appends its
+ * replies to the comment that triggered it, so the whole round shows up as one
+ * card, and status churn between rounds collapses instead of flooding the feed.
  */
 type TimelineGroupRow =
-  | { kind: 'comment'; key: string; entry: TimelineEntry }
+  | { kind: 'segment'; key: string; rootId: string; comments: TimelineEntry[] }
   | { kind: 'activity'; key: string; entries: TimelineEntry[] }
 
-function groupTimeline(entries: TimelineEntry[]): TimelineGroupRow[] {
+/** Walk up `parent_id` links to the thread's top-level comment id. */
+function resolveRootId(
+  entry: TimelineEntry,
+  commentMap: Map<string, TimelineEntry>,
+): string {
+  let current = entry
+  const seen = new Set<string>([entry.id])
+  while (current.parent_id) {
+    const parent = commentMap.get(current.parent_id)
+    if (!parent || seen.has(parent.id)) break
+    seen.add(parent.id)
+    current = parent
+  }
+  return current.id
+}
+
+function groupTimeline(
+  entries: TimelineEntry[],
+  commentMap: Map<string, TimelineEntry>,
+): TimelineGroupRow[] {
   const rows: TimelineGroupRow[] = []
   let buffer: TimelineEntry[] = []
+  // Segment open only while consecutive entries belong to the same round: same
+  // thread root, or the same agent run (`source_task_id`). Any activity in
+  // between closes it so a later reply starts its own card.
+  let openRootId: string | null = null
+  let openRunId: string | null = null
   const flush = () => {
     if (buffer.length > 0) {
       rows.push({ kind: 'activity', key: `act-${buffer[0]!.id}`, entries: buffer })
@@ -84,9 +111,31 @@ function groupTimeline(entries: TimelineEntry[]): TimelineGroupRow[] {
   }
   for (const entry of entries) {
     if (entry.type === 'comment') {
+      const runId = entry.source_task_id ?? null
+      const rootId = resolveRootId(entry, commentMap)
+      const last = rows[rows.length - 1]
+      const continuesCurrent =
+        Boolean(last) &&
+        last!.kind === 'segment' &&
+        (openRootId === rootId || (runId !== null && openRunId === runId))
+      if (continuesCurrent && last!.kind === 'segment') {
+        last!.comments.push(entry)
+        openRootId = rootId
+        openRunId = runId ?? openRunId
+        continue
+      }
       flush()
-      rows.push({ kind: 'comment', key: `comment-${entry.id}`, entry })
+      rows.push({
+        kind: 'segment',
+        key: `seg-${runId ?? rootId}`,
+        rootId,
+        comments: [entry],
+      })
+      openRootId = rootId
+      openRunId = runId
     } else {
+      openRootId = null
+      openRunId = null
       buffer.push(entry)
     }
   }
@@ -182,7 +231,10 @@ export default function IssueDetailPage() {
   // Segment the visible timeline into comment cards and collapsed activity
   // runs. The most recent activity run starts expanded (answers "what just
   // happened?"); older runs default to a single "N 条动态" summary line.
-  const groupRows = useMemo(() => groupTimeline(visibleTimeline), [visibleTimeline])
+  const groupRows = useMemo(
+    () => groupTimeline(visibleTimeline, commentMap),
+    [visibleTimeline, commentMap],
+  )
   const lastActivityKey = useMemo(() => {
     for (let i = groupRows.length - 1; i >= 0; i--) {
       const row = groupRows[i]
@@ -768,23 +820,13 @@ export default function IssueDetailPage() {
               </View>
             ) : null}
             {groupRows.map((row) =>
-              row.kind === 'comment' ? (
-                row.entry.parent_id ? (
-                  <TimelineRow
-                    key={row.key}
-                    entry={row.entry}
-                    parent={commentMap.get(row.entry.parent_id)}
-                    onReply={(target) =>
-                      setReplyTo({
-                        id: target.id,
-                        author: target.actor_name || '成员',
-                      })
-                    }
-                  />
-                ) : (
-                  <View key={row.key} className='timeline__segment'>
+              row.kind === 'segment' ? (
+                <View key={row.key} className='timeline__segment'>
+                  {row.comments.map((entry) => (
                     <TimelineRow
-                      entry={row.entry}
+                      key={`${entry.type}-${entry.id}`}
+                      entry={entry}
+                      parent={entry.parent_id ? commentMap.get(entry.parent_id) : undefined}
                       onReply={(target) =>
                         setReplyTo({
                           id: target.id,
@@ -792,8 +834,8 @@ export default function IssueDetailPage() {
                         })
                       }
                     />
-                  </View>
-                )
+                  ))}
+                </View>
               ) : (
                 <ActivityGroup
                   key={row.key}
@@ -805,6 +847,20 @@ export default function IssueDetailPage() {
             )}
           </View>
         </View>
+
+        {issue?.assignee_type === 'agent' ? (
+          <View
+            className={`detail__new-round-bar ${rerunIssue.isPending ? 'is-pending' : ''}`}
+            onClick={handleStartNewRound}
+          >
+            <Text className='detail__new-round-bar-text'>
+              {rerunIssue.isPending ? '正在开启新一轮…' : '开启新一轮'}
+            </Text>
+            <Text className='detail__new-round-bar-hint'>
+              让 {assignee?.name || '智能体'} 接着处理
+            </Text>
+          </View>
+        ) : null}
 
         <View className='detail__scroll-space' />
       </ScrollView>
@@ -1049,7 +1105,9 @@ function TimelineRow({
   const attachments: Attachment[] = entry.attachments ?? []
   const imageUrls = attachments
     .filter((attachment) => attachment.content_type?.startsWith('image/'))
-    .map((attachment) => attachment.markdown_url || attachment.url || attachment.download_url)
+    .map((attachment) =>
+      resolveMediaUrl(attachment.markdown_url || attachment.url || attachment.download_url),
+    )
     .filter((url): url is string => Boolean(url))
 
   return (
@@ -1079,8 +1137,9 @@ function TimelineRow({
         {attachments.length > 0 ? (
           <View className='timeline__attachments'>
             {attachments.map((attachment) => {
-              const src =
-                attachment.markdown_url || attachment.url || attachment.download_url || ''
+              const src = resolveMediaUrl(
+                attachment.markdown_url || attachment.url || attachment.download_url,
+              )
               const isImage = Boolean(
                 attachment.content_type?.startsWith('image/') && src,
               )

@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
-import { View, Text, ScrollView } from '@tarojs/components'
+import { View, Text, ScrollView, Image } from '@tarojs/components'
 import Taro from '@tarojs/taro'
 import type { MarkdownBlock } from '@/utils/markdown'
+import { resolveMediaUrl } from '@/utils/markdown'
 
 /** One-line preview used by the table of contents. */
 export function commentPreview(content?: string): string {
@@ -127,6 +128,20 @@ export function MarkdownBody({
             )
           case 'divider':
             return <View key={index} className='detail__md-divider' />
+          case 'image': {
+            const src = resolveMediaUrl(block.src)
+            if (!src) return null
+            return (
+              <Image
+                key={index}
+                className='detail__md-image'
+                src={src}
+                mode='widthFix'
+                lazyLoad
+                onClick={() => void Taro.previewImage({ urls: [src], current: src })}
+              />
+            )
+          }
           case 'space':
             return <View key={index} className='detail__md-space' />
           default:
