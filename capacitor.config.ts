@@ -7,6 +7,15 @@ const config: CapacitorConfig = {
   appId: 'com.multica.mobile',
   appName: 'Multica',
   webDir: 'dist',
+  plugins: {
+    // The page background is light, so the system bar needs dark icons.
+    // `initNativeStatusBar()` re-applies this at runtime.
+    StatusBar: {
+      style: 'DARK',
+      overlaysWebView: false,
+      backgroundColor: '#f4f6fa',
+    },
+  },
 }
 
 export default config

@@ -6,6 +6,7 @@ import { useWorkspaceStore } from '@/stores/workspace-store'
 import { useWorkspaceBootstrap } from '@/hooks/use-workspace-bootstrap'
 import { useTabBadge } from '@/hooks/use-tab-badge'
 import { registerServiceWorker } from '@/utils/register-sw'
+import { initNativeStatusBar } from '@/utils/native-status'
 import { useRealtime } from '@/realtime/realtime-bridge'
 import { useAppearanceStore } from '@/stores/appearance-store'
 import './app.scss'
@@ -21,6 +22,7 @@ function Bootstrap({ children }: PropsWithChildren) {
     initAppearance()
     void initAuth()
     registerServiceWorker()
+    initNativeStatusBar()
   }, [initAuth, initWorkspace, initAppearance])
 
   useWorkspaceBootstrap()
