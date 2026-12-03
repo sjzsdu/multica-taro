@@ -57,9 +57,69 @@ jobs:
           path: multica-taro-${{ matrix.target }}-*.zip
           retention-days: 30
 
+  android:
+    name: Build android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The WebView has no same-origin reverse proxy, so the H5 bundle must
+      # call the backend by absolute URL (see README).
+      - name: Build H5
+        env:
+          TARO_APP_API_BASE: ${{ vars.TARO_APP_API_BASE || 'https://multica.wnbgj.com' }}
+        run: npm run build:h5
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      # android/ is generated on the fly so the repo does not carry a native
+      # project; the Capacitor template and config live in the repo.
+      - name: Sync Capacitor
+        run: |
+          if [ ! -d android ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "multica-taro-android-${GITHUB_REF_NAME}.apk"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-android
+          path: multica-taro-android-*.apk
+          retention-days: 30
+
   publish:
     name: Publish GitHub release
-    needs: build
+    needs: [build, android]
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
@@ -72,6 +132,8 @@ jobs:
       - name: Create release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/*.zip
+          files: |
+            artifacts/*.zip
+            artifacts/*.apk
           generate_release_notes: true
           fail_on_unmatched_files: true

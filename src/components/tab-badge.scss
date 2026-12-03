@@ -2,7 +2,9 @@
   position: fixed;
   z-index: 999;
   left: calc(16.6667% + 7px);
-  bottom: calc(50px + env(safe-area-inset-bottom) + 26px);
+  /* Anchor to the bar's top edge so the badge overlaps the icon's top-right
+   * corner instead of floating above the separator line. */
+  bottom: calc(50px + env(safe-area-inset-bottom));
   min-width: 17px;
   height: 17px;
   padding: 0 5px;
