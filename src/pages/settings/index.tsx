@@ -251,7 +251,7 @@ export default function SettingsPage() {
           <View className='settings__card'>
             <View className='settings__row'>
               <Text className='settings__row-label'>客户端版本</Text>
-              <Text className='settings__row-text'>0.1.0</Text>
+              <Text className='settings__row-text'>{__APP_VERSION__}</Text>
             </View>
             <View className='settings__row'>
               <Text className='settings__row-label'>服务端</Text>

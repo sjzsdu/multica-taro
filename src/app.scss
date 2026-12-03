@@ -93,8 +93,25 @@ body {
   backdrop-filter: blur(12px);
 }
 
+/* Taro's tab item adds `padding-bottom: env(safe-area-inset-bottom)` even
+ * though the bar itself is already lifted by that inset. On Android edge-to-edge
+ * the doubled inset makes the item taller than the 50px bar, so the flex
+ * container centres it and the icon/label drift upwards. Centre explicitly and
+ * drop the duplicated padding. */
 .taro-tabbar__tabbar .weui-tabbar__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 !important;
+  box-sizing: border-box;
   color: var(--text-tertiary);
+}
+
+.taro-tabbar__tabbar .weui-tabbar__label {
+  margin-top: 2px;
+  font-size: 10px;
+  line-height: 1.2;
 }
 
 .taro-tabbar__tabbar .weui-tabbar__item.weui-bar__item_on {

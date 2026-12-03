@@ -13,6 +13,7 @@ declare module '*.styl';
 
 declare const __API_BASE_URL__: string;
 declare const __H5_BASE__: string;
+declare const __APP_VERSION__: string;
 
 declare namespace NodeJS {
   interface ProcessEnv {

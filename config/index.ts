@@ -1,7 +1,26 @@
 import path from 'path'
+import { execSync } from 'child_process'
 import { defineConfig } from '@tarojs/cli'
 import devConfig from './dev'
 import prodConfig from './prod'
+
+/**
+ * Version string shown in the app. Prefers the release tag passed by CI,
+ * otherwise falls back to the nearest git tag so local builds are traceable.
+ */
+function resolveAppVersion(): string {
+  const fromEnv = process.env.APP_VERSION?.trim()
+  if (fromEnv) return fromEnv
+  try {
+    return execSync('git describe --tags --always --dirty', {
+      encoding: 'utf8',
+    }).trim()
+  } catch {
+    return '0.0.0'
+  }
+}
+
+const appVersion = resolveAppVersion()
 
 export default defineConfig(async (merge) => {
   // Sub-path deployments (GitHub Pages project sites, CDN prefixes) need the
@@ -23,6 +42,8 @@ export default defineConfig(async (merge) => {
     outputRoot: 'dist',
     plugins: [],
     defineConstants: {
+      // Release / git tag, surfaced on the settings "关于" sheet.
+      __APP_VERSION__: JSON.stringify(appVersion),
       // H5 serves from the same origin and relies on a reverse proxy for
       // /api and /auth; native builds must point at an absolute origin.
       __API_BASE_URL__: JSON.stringify(process.env.TARO_APP_API_BASE || ''),

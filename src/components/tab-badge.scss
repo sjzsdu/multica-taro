@@ -1,10 +1,11 @@
 .tab-badge {
   position: fixed;
-  z-index: 999;
+  /* Above the tab bar's own stacking context (it uses backdrop-filter). */
+  z-index: 9999;
   left: calc(16.6667% + 7px);
-  /* Anchor to the bar's top edge so the badge overlaps the icon's top-right
-   * corner instead of floating above the separator line. */
-  bottom: calc(50px + env(safe-area-inset-bottom));
+  /* Overlap the icon's top-right corner by ~6px while staying close to the
+   * bar's top edge. */
+  bottom: calc(39px + env(safe-area-inset-bottom));
   min-width: 17px;
   height: 17px;
   padding: 0 5px;
