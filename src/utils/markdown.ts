@@ -6,17 +6,12 @@ export interface MarkdownHeading {
   label: string
 }
 
-export interface MarkdownTableBlock {
-  type: 'table'
-  headers: string[]
-  rows: string[][]
-}
-
 export interface MarkdownBlock {
   type:
     | 'heading'
     | 'paragraph'
     | 'list'
+    | 'task'
     | 'quote'
     | 'code'
     | 'space'
@@ -27,16 +22,24 @@ export interface MarkdownBlock {
   level?: number
   id?: string
   headers?: string[]
+  aligns?: ('left' | 'center' | 'right')[]
   rows?: string[][]
   src?: string
   alt?: string
+  lang?: string
+  ordered?: boolean
+  marker?: string
+  indent?: number
+  checked?: boolean
 }
 
 const HEADING_RE = /^(#{1,6})\s+(.*)$/
-const LIST_RE = /^\s*[-*+]\s+(.*)$/
-const ORDERED_LIST_RE = /^\s*\d+\.\s+(.*)$/
+const TASK_RE = /^(\s*)[-*+]\s+\[([ xX])\]\s+(.*)$/
+const LIST_RE = /^(\s*)[-*+]\s+(.*)$/
+const ORDERED_LIST_RE = /^(\s*)(\d+)\.\s+(.*)$/
 const QUOTE_RE = /^>\s?(.*)$/
 const DIVIDER_RE = /^\s*([-*_])\1{2,}\s*$/
+const FENCE_RE = /^\s*```\s*([\w+#.-]*)\s*$/
 // Inline / standalone image syntax: ![alt](url "optional title").
 const MD_IMAGE_RE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
 // Raw <img src="..."> often pasted straight into comments.
@@ -55,9 +58,9 @@ export function resolveMediaUrl(url?: string | null): string {
   return url.startsWith('/') ? `${base}${url}` : `${base}/${url}`
 }
 
-
 function isTableRow(line: string): boolean {
-  return line.trim().startsWith('|') && line.trim().endsWith('|')
+  // Outer pipes are optional in GFM: `a | b` is a valid row too.
+  return line.includes('|') && line.trim() !== ''
 }
 
 function isTableSeparator(line: string): boolean {
@@ -73,6 +76,21 @@ function splitTableRow(line: string): string[] {
     .map((cell) => cell.trim())
 }
 
+/** Reads `:---`, `:---:`, `---:` into per-column alignment. */
+function parseAligns(separator: string): ('left' | 'center' | 'right')[] {
+  return splitTableRow(separator).map((cell) => {
+    const left = cell.startsWith(':')
+    const right = cell.endsWith(':')
+    if (left && right) return 'center'
+    if (right) return 'right'
+    return 'left'
+  })
+}
+
+function indentOf(whitespace: string): number {
+  return Math.min(3, Math.floor(whitespace.replace(/\t/g, '  ').length / 2))
+}
+
 /**
  * Splits a single line into paragraph / image blocks so images pasted into a
  * comment (markdown `![]()` or a raw `<img>` tag) actually render instead of
@@ -82,7 +100,14 @@ function pushLineWithImages(line: string, blocks: MarkdownBlock[]): void {
   const hasMarkdownImage = /!\[[^\]]*\]\(/.test(line)
   const hasHtmlImage = HTML_IMAGE_RE.test(line)
   if (!hasMarkdownImage && !hasHtmlImage) {
-    blocks.push({ type: 'paragraph', text: line.trim() })
+    // Soft line breaks inside a paragraph stay in one block (rendered with
+    // pre-wrap), matching remark-breaks instead of adding paragraph gaps.
+    const last = blocks[blocks.length - 1]
+    if (last && last.type === 'paragraph') {
+      last.text = `${last.text}\n${line.trim()}`
+    } else {
+      blocks.push({ type: 'paragraph', text: line.trim() })
+    }
     return
   }
 
@@ -112,12 +137,11 @@ function pushLineWithImages(line: string, blocks: MarkdownBlock[]): void {
 }
 
 /**
- * Minimal Markdown splitter for the issue description.
+ * Markdown splitter for issue descriptions and comments.
  *
- * The detail page is a mobile reading surface, not an editor: headings are
- * extracted for the table of contents, tables become horizontally scrollable
- * grids, and other blocks keep their plain text (inline emphasis is handled at
- * render time).
+ * Models the GFM features the desktop renderer supports (task lists, tables,
+ * fenced code with a language hint, nested lists, blockquotes) while keeping
+ * inline emphasis for render time.
  */
 export function parseMarkdown(markdown: string): {
   blocks: MarkdownBlock[]
@@ -128,12 +152,12 @@ export function parseMarkdown(markdown: string): {
   const lines = markdown.replace(/\r\n/g, '\n').split('\n')
   let inCode = false
   let codeLines: string[] = []
+  let codeLang = ''
 
   const flushCode = () => {
-    if (codeLines.length > 0) {
-      blocks.push({ type: 'code', text: codeLines.join('\n') })
-      codeLines = []
-    }
+    blocks.push({ type: 'code', text: codeLines.join('\n'), lang: codeLang })
+    codeLines = []
+    codeLang = ''
   }
 
   let index = 0
@@ -141,13 +165,15 @@ export function parseMarkdown(markdown: string): {
     const rawLine = lines[index]
     const line = rawLine.replace(/\s+$/, '')
 
-    if (line.trim().startsWith('```')) {
+    const fence = FENCE_RE.exec(line)
+    if (fence) {
       if (inCode) {
         inCode = false
         flushCode()
       } else {
         inCode = true
         codeLines = []
+        codeLang = fence[1] || ''
       }
       index += 1
       continue
@@ -162,18 +188,21 @@ export function parseMarkdown(markdown: string): {
     // Table: a header row followed by a separator row and data rows.
     if (isTableRow(line) && index + 1 < lines.length && isTableSeparator(lines[index + 1])) {
       const headers = splitTableRow(line)
+      const aligns = parseAligns(lines[index + 1])
       const rows: string[][] = []
       index += 2
       while (index < lines.length && isTableRow(lines[index])) {
         rows.push(splitTableRow(lines[index]))
         index += 1
       }
-      blocks.push({ type: 'table', text: '', headers, rows })
+      blocks.push({ type: 'table', text: '', headers, aligns, rows })
       continue
     }
 
     if (!line.trim()) {
-      blocks.push({ type: 'space', text: '' })
+      if (blocks.length > 0 && blocks[blocks.length - 1]!.type !== 'space') {
+        blocks.push({ type: 'space', text: '' })
+      }
       index += 1
       continue
     }
@@ -195,23 +224,53 @@ export function parseMarkdown(markdown: string): {
       continue
     }
 
+    const task = TASK_RE.exec(line)
+    if (task) {
+      blocks.push({
+        type: 'task',
+        text: task[3].trim(),
+        checked: task[2].toLowerCase() === 'x',
+        indent: indentOf(task[1]),
+      })
+      index += 1
+      continue
+    }
+
     const list = LIST_RE.exec(line)
     if (list) {
-      blocks.push({ type: 'list', text: list[1].trim() })
+      blocks.push({
+        type: 'list',
+        text: list[2].trim(),
+        ordered: false,
+        indent: indentOf(list[1]),
+      })
       index += 1
       continue
     }
 
     const ordered = ORDERED_LIST_RE.exec(line)
     if (ordered) {
-      blocks.push({ type: 'list', text: line.trim() })
+      blocks.push({
+        type: 'list',
+        text: ordered[3].trim(),
+        ordered: true,
+        marker: ordered[2],
+        indent: indentOf(ordered[1]),
+      })
       index += 1
       continue
     }
 
     const quote = QUOTE_RE.exec(line)
     if (quote) {
-      blocks.push({ type: 'quote', text: quote[1].trim() })
+      const quoteLines = [quote[1]]
+      while (index + 1 < lines.length) {
+        const nextQuote = QUOTE_RE.exec(lines[index + 1])
+        if (!nextQuote) break
+        quoteLines.push(nextQuote[1])
+        index += 1
+      }
+      blocks.push({ type: 'quote', text: quoteLines.join('\n').trim() })
       index += 1
       continue
     }

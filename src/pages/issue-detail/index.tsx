@@ -127,7 +127,7 @@ function groupTimeline(
       flush()
       rows.push({
         kind: 'segment',
-        key: `seg-${runId ?? rootId}`,
+        key: `seg-${runId ?? rootId}-${entry.id}`,
         rootId,
         comments: [entry],
       })
@@ -827,14 +827,20 @@ export default function IssueDetailPage() {
                       key={`${entry.type}-${entry.id}`}
                       entry={entry}
                       parent={entry.parent_id ? commentMap.get(entry.parent_id) : undefined}
-                      onReply={(target) =>
-                        setReplyTo({
-                          id: target.id,
-                          author: target.actor_name || '成员',
-                        })
-                      }
                     />
                   ))}
+                  <View
+                    className='timeline__segment-append'
+                    onClick={() => {
+                      const root = commentMap.get(row.rootId)
+                      setReplyTo({
+                        id: row.rootId,
+                        author: root?.actor_name || '成员',
+                      })
+                    }}
+                  >
+                    <Text className='timeline__segment-append-text'>＋ 追加评论</Text>
+                  </View>
                 </View>
               ) : (
                 <ActivityGroup
@@ -868,7 +874,9 @@ export default function IssueDetailPage() {
       <View className='detail__composer-area'>
         {replyTo ? (
           <View className='detail__reply-bar'>
-            <Text className='detail__reply-bar-text'>回复 {replyTo.author}</Text>
+            <Text className='detail__reply-bar-text'>
+              追加到 {replyTo.author} 这一轮
+            </Text>
             <Text
               className='detail__reply-bar-cancel'
               onClick={() => setReplyTo(null)}
@@ -1080,11 +1088,9 @@ function ActivityGroup({
 function TimelineRow({
   entry,
   parent,
-  onReply,
 }: {
   entry: TimelineEntry
   parent?: TimelineEntry
-  onReply?: (entry: TimelineEntry) => void
 }) {
   const content = entry.content?.trim() || (entry.deleted_at ? '该评论已删除' : '')
   const commentBlocks = useMemo(() => parseMarkdown(content).blocks, [content])
@@ -1115,22 +1121,17 @@ function TimelineRow({
       id={`comment-${entry.id}`}
       className={`timeline__comment ${parent ? 'is-reply' : ''}`}
     >
-      <Avatar src={entry.actor_avatar_url} name={entry.actor_name || '成员'} size='sm' />
+      <View className='timeline__comment-head'>
+        <Avatar src={entry.actor_avatar_url} name={entry.actor_name || '成员'} size='xs' />
+        <Text className='timeline__comment-author'>{entry.actor_name || '成员'}</Text>
+        {parent ? (
+          <Text className='timeline__reply-to'>
+            回复 {parent.actor_name || '成员'}
+          </Text>
+        ) : null}
+        <Text className='timeline__time'>{formatRelativeTime(entry.created_at)}</Text>
+      </View>
       <View className='timeline__comment-body'>
-        <View className='timeline__comment-head'>
-          <Text className='timeline__comment-author'>{entry.actor_name || '成员'}</Text>
-          {parent ? (
-            <Text className='timeline__reply-to'>
-              回复 {parent.actor_name || '成员'}
-            </Text>
-          ) : null}
-          <Text className='timeline__time'>{formatRelativeTime(entry.created_at)}</Text>
-          {onReply ? (
-            <Text className='timeline__reply' onClick={() => onReply(entry)}>
-              回复
-            </Text>
-          ) : null}
-        </View>
         <View className='timeline__comment-content'>
           <MarkdownBody blocks={commentBlocks} withAnchors={false} compact />
         </View>
@@ -1150,7 +1151,7 @@ function TimelineRow({
                     className='timeline__attachment-image'
                     src={src}
                     mode='widthFix'
-                    lazyLoad
+                    disableDefaultSize
                     onClick={() =>
                       void Taro.previewImage({ urls: imageUrls, current: src })
                     }

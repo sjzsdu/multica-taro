@@ -3,6 +3,7 @@ import Taro from '@tarojs/taro'
 import type { User } from '@/api/types'
 import * as authApi from '@/api/endpoints/auth'
 import { resetApiClient, setUnauthorizedHandler } from '@/api'
+import { MOCK_USER, USE_MOCK } from '@/api/mock'
 import { queryClient } from '@/utils/query-client'
 
 const TOKEN_KEY = 'auth_token'
@@ -43,6 +44,12 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   status: 'loading',
 
   init: async () => {
+    // Development mode: skip the whole login flow and run against mock data.
+    if (USE_MOCK) {
+      set({ token: 'mock-token', user: MOCK_USER, status: 'authenticated' })
+      return
+    }
+
     const token = (Taro.getStorageSync(TOKEN_KEY) as string) || null
     if (!token) {
       set({ status: 'guest', token: null, user: null })

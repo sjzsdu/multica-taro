@@ -9,6 +9,11 @@
   box-sizing: border-box;
   background: var(--bg);
 
+  /* Give long descriptions and threads more room on tablet / desktop. */
+  @media (min-width: 1024px) {
+    max-width: 880px;
+  }
+
   &--error {
     padding-top: 24px;
   }
@@ -24,7 +29,7 @@
   &__scroll {
     flex: 1;
     min-height: 0;
-    padding: 16px;
+    padding: 12px;
     box-sizing: border-box;
   }
 
@@ -86,13 +91,13 @@
 
   &__card {
     margin-bottom: 12px;
-    padding: 4px 16px;
+    padding: 4px 12px;
     background: var(--surface);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
 
     &--block {
-      padding: 16px;
+      padding: 12px;
     }
   }
 
@@ -103,17 +108,17 @@
   }
 
   &__assignee-name {
-    font-size: 14px;
+    font-size: calc(14px * var(--font-scale));
     color: var(--text);
   }
 
   &__value {
-    font-size: 14px;
+    font-size: calc(14px * var(--font-scale));
     color: var(--text);
   }
 
   &__muted {
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale));
     color: var(--text-tertiary);
   }
 
@@ -125,19 +130,19 @@
   }
 
   &__section-title {
-    font-size: 14px;
+    font-size: calc(14px * var(--font-scale));
     font-weight: 700;
     color: var(--text);
   }
 
   &__section-action {
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale));
     font-weight: 600;
     color: var(--primary);
   }
 
   &__section-count {
-    font-size: 12px;
+    font-size: calc(12px * var(--font-scale));
     color: var(--text-tertiary);
   }
 
@@ -163,52 +168,115 @@
 
   &__md-heading {
     scroll-margin-top: 12px;
-    padding-top: 6px;
+
+    &:first-child {
+      padding-top: 0;
+    }
   }
 
   &__md-h {
     display: block;
-    margin: 8px 0 4px;
+    margin: 14px 0 6px;
     font-weight: 700;
-    line-height: 1.45;
+    line-height: 1.4;
     color: var(--text);
+
+    &:first-child {
+      margin-top: 0;
+    }
   }
 
   &__md-h1 {
-    font-size: calc(18px * var(--font-scale));
+    font-size: calc(20px * var(--font-scale));
   }
 
   &__md-h2 {
-    font-size: calc(16px * var(--font-scale));
+    font-size: calc(17.5px * var(--font-scale));
   }
 
   &__md-h3 {
-    font-size: calc(15px * var(--font-scale));
+    font-size: calc(15.5px * var(--font-scale));
   }
 
   &__md-h4,
   &__md-h5,
   &__md-h6 {
-    font-size: 14px;
+    font-size: calc(14px * var(--font-scale));
   }
 
   &__md-p {
     display: block;
-    margin: 6px 0;
+    margin: 8px 0;
     font-size: calc(14px * var(--font-scale));
     line-height: 1.7;
     color: var(--text-secondary);
     white-space: pre-wrap;
     word-break: break-word;
+
+    &:first-child {
+      margin-top: 0;
+    }
   }
 
   &__md-li {
-    display: block;
-    margin: 3px 0;
-    padding-left: 8px;
-    font-size: 14px;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 5px 0;
+    font-size: calc(14px * var(--font-scale));
     line-height: 1.65;
     color: var(--text-secondary);
+  }
+
+  &__md-li-marker {
+    flex-shrink: 0;
+    min-width: 16px;
+    color: var(--text-tertiary);
+    text-align: right;
+  }
+
+  &__md-li-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__md-task {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin: 5px 0;
+    font-size: calc(14px * var(--font-scale));
+    line-height: 1.65;
+    color: var(--text-secondary);
+  }
+
+  &__md-task-box {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 15px;
+    margin-top: 3px;
+    border: 1.5px solid var(--border-strong);
+    border-radius: 4px;
+    box-sizing: border-box;
+
+    &.is-checked {
+      background: var(--primary);
+      border-color: var(--primary);
+    }
+  }
+
+  &__md-task-tick {
+    font-size: 10px;
+    line-height: 1;
+    color: var(--on-primary);
+  }
+
+  &__md-task-text {
+    flex: 1;
+    min-width: 0;
   }
 
   &__md-quote {
@@ -218,9 +286,10 @@
     border-left: 3px solid var(--border-strong);
     background: var(--surface-sunken);
     border-radius: 0 8px 8px 0;
-    font-size: 13px;
-    line-height: 1.6;
+    font-size: calc(14px * var(--font-scale));
+    line-height: 1.65;
     color: var(--text-secondary);
+    white-space: pre-wrap;
   }
 
   &__md-table-wrap {
@@ -254,11 +323,11 @@
   &__md-th,
   &__md-td {
     flex: 1 1 0;
-    min-width: 110px;
+    min-width: 92px;
     box-sizing: border-box;
     padding: 8px 10px;
     border-right: 1px solid var(--border);
-    font-size: 12px;
+    font-size: calc(13px * var(--font-scale));
     line-height: 1.5;
     white-space: normal;
     word-break: break-word;
@@ -282,13 +351,39 @@
     color: var(--text);
   }
 
+  &__md-em {
+    font-style: italic;
+  }
+
+  &__md-del {
+    text-decoration: line-through;
+    color: var(--text-tertiary);
+  }
+
+  &__md-figure {
+    display: block;
+  }
+
+  &__md-caption {
+    display: block;
+    margin: 2px 0 6px;
+    font-size: calc(12.5px * var(--font-scale));
+    color: var(--text-tertiary);
+    text-align: center;
+  }
+
   &__md-inline-code {
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
-    font-size: 12px;
+    font-size: calc(13px * var(--font-scale));
     padding: 1px 4px;
     border-radius: 4px;
     background: var(--surface-sunken);
-    color: #344054;
+    color: var(--text);
+  }
+
+  &__md-mention {
+    font-weight: 600;
+    color: var(--primary);
   }
 
   &__md-link {
@@ -304,17 +399,43 @@
 
   &__md-code {
     margin: 8px 0;
-    padding: 10px 12px;
     background: var(--surface-sunken);
     border-radius: 10px;
-    overflow-x: auto;
+    overflow: hidden;
+  }
+
+  &__md-code-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__md-code-lang {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+    font-size: calc(11px * var(--font-scale));
+    letter-spacing: 0.3px;
+    color: var(--text-tertiary);
+  }
+
+  &__md-code-copy {
+    font-size: calc(11px * var(--font-scale));
+    font-weight: 600;
+    color: var(--primary);
+  }
+
+  &__md-code-scroll {
+    width: 100%;
   }
 
   &__md-code-text {
+    display: block;
+    padding: 10px 12px;
     font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
-    font-size: 12px;
+    font-size: calc(12.5px * var(--font-scale));
     line-height: 1.55;
-    color: #344054;
+    color: var(--text);
     white-space: pre;
   }
 
@@ -576,46 +697,43 @@
 
   &__activity-text {
     flex: 1;
-    font-size: 12px;
+    font-size: calc(12.5px * var(--font-scale));
     color: var(--text-tertiary);
   }
 
   &__time {
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale));
     color: var(--text-tertiary);
     flex-shrink: 0;
   }
 
   &__comment {
-    display: flex;
-    gap: 10px;
+    display: block;
   }
 
   &__comment-body {
-    flex: 1;
     min-width: 0;
   }
 
   &__comment-head {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
   }
 
   &__comment-author {
-    font-size: 12px;
+    font-size: calc(13px * var(--font-scale));
     font-weight: 600;
     color: var(--text);
   }
 
+  /* Desktop-style comment: author line on top, body full width underneath. No
+   * bubble chrome, so the text gets the whole card width on phones. */
   &__comment-content {
     display: block;
-    margin-top: 4px;
-    padding: 10px 12px;
-    background: var(--surface-sunken);
-    border-radius: 4px 14px 14px 14px;
+    margin-top: 6px;
     font-size: calc(14px * var(--font-scale));
-    line-height: 1.6;
+    line-height: 1.65;
     color: var(--text-secondary);
     white-space: pre-wrap;
     word-break: break-word;
@@ -631,7 +749,10 @@
   }
 
   &__attachment-image {
-    width: 132px;
+    display: block;
+    width: 100%;
+    max-width: 240px;
+    height: auto;
     border-radius: 10px;
     background: var(--surface-sunken);
   }
@@ -669,7 +790,7 @@
 
   &__child-id {
     flex-shrink: 0;
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale));
     font-weight: 600;
     color: var(--text-tertiary);
   }
@@ -680,7 +801,7 @@
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
-    font-size: 13px;
+    font-size: calc(13px * var(--font-scale));
     color: var(--text-secondary);
   }
 }
@@ -693,15 +814,26 @@
 
 .detail {
   &__markdown--compact {
-    .detail__md-h,
-    .detail__md-h1,
-    .detail__md-h2,
-    .detail__md-h3,
+    .detail__md-h {
+      margin: 8px 0 3px;
+    }
+
+    .detail__md-h1 {
+      font-size: calc(17px * var(--font-scale));
+    }
+
+    .detail__md-h2 {
+      font-size: calc(16px * var(--font-scale));
+    }
+
+    .detail__md-h3 {
+      font-size: calc(15px * var(--font-scale));
+    }
+
     .detail__md-h4,
     .detail__md-h5,
     .detail__md-h6 {
-      margin: 6px 0 2px;
-      font-size: 14px;
+      font-size: calc(14px * var(--font-scale));
     }
 
     .detail__md-p {
@@ -718,8 +850,7 @@
     }
 
     .detail__md-code {
-      margin: 4px 0;
-      padding: 8px 10px;
+      margin: 6px 0;
     }
 
     .detail__md-table-wrap {
@@ -806,23 +937,14 @@
   }
 
   &__reply-to {
-    font-size: 11px;
+    font-size: calc(11px * var(--font-scale));
     color: var(--text-tertiary);
   }
 
-  &__reply {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--primary);
-  }
-
   &__comment.is-reply {
-    margin-left: 28px;
-  }
-
-  &__comment.is-reply &__comment-content {
-    background: var(--surface);
-    border-color: transparent;
+    margin-top: 2px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border);
   }
 }
 
@@ -866,30 +988,37 @@
   }
 }
 
-/* Each comment round is a tinted block inside the card. Depth comes from
- * background contrast, not nested borders — keeps the feed calm. */
+/* Each comment round is a flat group separated by a hairline — no nested
+ * bubbles or tinted padding, so the reading width stays close to full card. */
 .timeline__segment {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 14px;
-  background: var(--bg);
-  border-radius: var(--radius-lg);
+  gap: 12px;
 
-  /* Bubbles read as raised cards against the tinted round. */
-  .timeline__comment-content {
-    background: var(--surface);
+  & + & {
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
   }
+}
 
-  .timeline__comment.is-reply .timeline__comment-content {
-    background: var(--surface);
-  }
+/* Per-round append entry at the end of a segment. */
+.timeline__segment-append {
+  display: flex;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+
+.timeline__segment-append-text {
+  font-size: calc(12px * var(--font-scale));
+  font-weight: 600;
+  color: var(--primary);
 }
 
 /* Images embedded in a comment/description render to the full content width. */
 .detail__md-image {
   display: block;
   width: 100%;
+  height: auto;
   border-radius: 10px;
   margin: 6px 0;
 }

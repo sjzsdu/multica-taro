@@ -13,6 +13,9 @@ dist/
 .swc/
 .temp/
 
+# Capacitor Android project is generated in CI by `npx cap add android`
+android/
+
 # WeChat DevTools local settings and upload keys
 project.private.config.json
 private.*.key

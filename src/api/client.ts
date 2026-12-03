@@ -1,3 +1,5 @@
+import { USE_MOCK, mockFetch } from './mock'
+
 /** Error raised for a non-2xx response (or a transport failure). */
 export class ApiError extends Error {
   status: number
@@ -117,6 +119,9 @@ export class ApiClient {
   }
 
   async fetch<T>(path: string, init?: RequestInit): Promise<T> {
+    if (USE_MOCK) {
+      return mockFetch<T>(path, init)
+    }
     const response = await this.request(path, init)
 
     if (response.status === 204) {
