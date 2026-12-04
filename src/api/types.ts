@@ -71,10 +71,17 @@ export interface Agent {
   workspace_id: string
   runtime_id: string
   runtime_bound?: boolean
+  runtime_availability?: 'online' | 'unstable' | 'offline'
   name: string
   description: string
+  /** Set for product-defined agents; absent for user-created agents. */
+  system_key?: string
   avatar_url: string | null
   visibility?: string
+  owner_id?: string | null
+  permission_mode?: 'private' | 'public_to'
+  invocation_targets?: { target_type: 'workspace' | 'member' | 'team'; target_id: string | null }[]
+  status?: 'idle' | 'working' | 'blocked' | 'error' | 'offline'
   archived_at?: string | null
   created_at: string
   updated_at: string
@@ -326,4 +333,125 @@ export interface AppConfig {
   allow_signup: boolean
   server_version: string
   feature_flags?: Record<string, boolean>
+}
+
+/**
+ * Kind of a chat message. The server always sends a concrete value, but an
+ * older server or a future kind must fall back to "message".
+ */
+export type ChatMessageKind =
+  | 'message'
+  | 'no_response'
+  | 'onboarding_kickoff'
+  | 'onboarding_opening'
+  | 'wakeup'
+
+/** A concise follow-up offered by an assistant reply. */
+export interface ChatQuickAction {
+  label: string
+  prompt: string
+  primary?: boolean
+}
+
+/** Preview of a session's most recent message, for the Chat list. */
+export interface ChatLastMessage {
+  content: string
+  role: 'user' | 'assistant'
+  created_at: string
+  /** Present when the last message is a failed assistant reply. */
+  failure_reason?: string | null
+  message_kind?: ChatMessageKind
+}
+
+export interface ChatSession {
+  id: string
+  workspace_id: string
+  agent_id: string
+  creator_id: string
+  /** Durable project context for every turn in this session. */
+  project_id?: string | null
+  title: string
+  status: 'active' | 'archived'
+  /** True when the session has any unread assistant replies. List-only. */
+  has_unread: boolean
+  unread_count?: number
+  /** Latest message in the session, or null when empty. List-only. */
+  last_message?: ChatLastMessage | null
+  pinned?: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface ChatMessage {
+  id: string
+  chat_session_id: string
+  role: 'user' | 'assistant'
+  content: string
+  task_id: string | null
+  created_at: string
+  /** Attachments bound to this message; source of truth for downloads. */
+  attachments?: Attachment[]
+  /** Set on assistant failure fallbacks; maps to a user-facing label. */
+  failure_reason?: string | null
+  elapsed_ms?: number | null
+  message_kind?: ChatMessageKind
+  /** Up to three server-validated follow-ups generated with this reply. */
+  quick_actions?: ChatQuickAction[]
+  /** Set on a wakeup turn's input (message_kind "wakeup"). */
+  wakeup_id?: string | null
+}
+
+export interface ChatMessagesPage {
+  messages: ChatMessage[]
+  limit: number
+  has_more: boolean
+  next_cursor?: { created_at: string; id: string } | null
+}
+
+export interface ChatQueuedTask {
+  task_id: string
+  status: string
+  created_at: string
+  message_id?: string
+  content?: string
+  /** Set when a chat wakeup started this turn; `content` is then empty. */
+  wakeup_id?: string
+}
+
+export interface ChatPendingTask {
+  task_id?: string
+  status?: string
+  created_at?: string
+  /** Why a `waiting_local_directory` task is parked. */
+  wait_reason?: string
+  supports_queue?: boolean
+  can_supplement?: boolean
+  /** Ordered follow-ups behind the root task. */
+  queued_tasks?: ChatQueuedTask[]
+}
+
+export interface SendChatMessageResponse {
+  /** Accepted into the running reply without creating another turn. */
+  steered?: boolean
+  message_created_at?: string
+  message_task_id?: string
+  message_id: string
+  task_id: string
+  supports_queue?: boolean
+  queued?: boolean
+  created_at: string
+  /** Attachment ids the server actually bound to this message. */
+  attachment_ids?: string[]
+}
+
+/** One streamed task message (`task:message` event). */
+export interface TaskMessagePayload {
+  task_id: string
+  chat_session_id?: string
+  seq: number
+  type: 'text' | 'thinking' | 'tool_use' | 'tool_result' | 'error'
+  tool?: string
+  content?: string
+  input?: Record<string, unknown>
+  output?: string
 }
