@@ -1,0 +1,386 @@
+/* Chat thread bubbles. User turns are solid and right-aligned; assistant turns
+ * are white cards on the left. Markdown keeps the shared class names from
+ * `@/components/markdown`, styled here because the bubble can render outside
+ * the issue detail screen. */
+
+.chat-message-bubble {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  gap: 6px;
+
+  &--user {
+    align-items: flex-end;
+  }
+
+  &--assistant {
+    align-items: flex-start;
+  }
+
+  &__bubble {
+    max-width: 84%;
+    box-sizing: border-box;
+    padding: 10px 14px;
+    border-radius: 18px;
+    font-size: calc(15px * var(--font-scale));
+    line-height: 1.65;
+    word-break: break-word;
+    overflow-wrap: break-word;
+
+    .chat-message-bubble--user & {
+      background: var(--primary);
+      color: var(--on-primary);
+      border-top-right-radius: 6px;
+    }
+
+    .chat-message-bubble--assistant & {
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-top-left-radius: 6px;
+      box-shadow: var(--shadow-card);
+    }
+
+    &.is-failed {
+      border: 1.5px solid var(--danger);
+    }
+  }
+
+  &__text {
+    display: block;
+    font-size: calc(15px * var(--font-scale));
+    line-height: 1.6;
+    color: var(--on-primary);
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  /* Shared markdown blocks inside an assistant bubble. */
+  &__bubble {
+    .detail__markdown {
+      padding: 0;
+    }
+
+    .detail__md-p,
+    .detail__md-li,
+    .detail__md-task,
+    .detail__md-quote {
+      font-size: calc(15px * var(--font-scale));
+      line-height: 1.65;
+      color: var(--text-secondary);
+    }
+
+    .detail__md-p {
+      display: block;
+      margin: 8px 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+
+      &:first-child {
+        margin-top: 0;
+      }
+
+      &:last-child {
+        margin-bottom: 0;
+      }
+    }
+
+    .detail__md-h {
+      display: block;
+      margin: 12px 0 6px;
+      font-weight: 700;
+      line-height: 1.4;
+      color: var(--text);
+
+      &:first-child {
+        margin-top: 0;
+      }
+    }
+
+    .detail__md-h1 {
+      font-size: calc(19px * var(--font-scale));
+    }
+
+    .detail__md-h2 {
+      font-size: calc(17px * var(--font-scale));
+    }
+
+    .detail__md-h3 {
+      font-size: calc(15.5px * var(--font-scale));
+    }
+
+    .detail__md-h4,
+    .detail__md-h5,
+    .detail__md-h6 {
+      font-size: calc(15px * var(--font-scale));
+    }
+
+    .detail__md-li {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 5px 0;
+    }
+
+    .detail__md-li-marker {
+      flex-shrink: 0;
+      min-width: 16px;
+      color: var(--text-tertiary);
+      text-align: right;
+    }
+
+    .detail__md-li-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .detail__md-task {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      margin: 5px 0;
+    }
+
+    .detail__md-task-box {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      width: 15px;
+      height: 15px;
+      margin-top: 3px;
+      border: 1.5px solid var(--border-strong);
+      border-radius: 4px;
+      box-sizing: border-box;
+
+      &.is-checked {
+        background: var(--primary);
+        border-color: var(--primary);
+      }
+    }
+
+    .detail__md-task-tick {
+      font-size: calc(10px * var(--font-scale));
+      line-height: 1;
+      color: var(--on-primary);
+    }
+
+    .detail__md-task-text {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .detail__md-quote {
+      display: block;
+      margin: 6px 0;
+      padding: 8px 12px;
+      border-left: 3px solid var(--border-strong);
+      border-radius: 0 8px 8px 0;
+      background: var(--surface-sunken);
+      white-space: pre-wrap;
+    }
+
+    .detail__md-table-wrap {
+      width: 100%;
+      margin: 8px 0;
+    }
+
+    .detail__md-table {
+      display: inline-flex;
+      min-width: 100%;
+      flex-direction: column;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+    }
+
+    .detail__md-tr {
+      display: flex;
+      border-bottom: 1px solid var(--border);
+
+      &:last-child {
+        border-bottom: none;
+      }
+
+      &--head {
+        background: var(--surface-sunken);
+      }
+    }
+
+    .detail__md-th,
+    .detail__md-td {
+      flex: 1 1 0;
+      min-width: 92px;
+      box-sizing: border-box;
+      padding: 8px 10px;
+      border-right: 1px solid var(--border);
+      font-size: calc(13px * var(--font-scale));
+      line-height: 1.5;
+      white-space: normal;
+      word-break: break-word;
+
+      &:last-child {
+        border-right: none;
+      }
+    }
+
+    .detail__md-th {
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .detail__md-td {
+      color: var(--text-secondary);
+    }
+
+    .detail__md-strong {
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .detail__md-em {
+      font-style: italic;
+    }
+
+    .detail__md-del {
+      text-decoration: line-through;
+      color: var(--text-tertiary);
+    }
+
+    .detail__md-figure {
+      display: block;
+    }
+
+    .detail__md-image {
+      display: block;
+      width: 100%;
+      border-radius: 10px;
+    }
+
+    .detail__md-caption {
+      display: block;
+      margin: 2px 0 6px;
+      font-size: calc(12px * var(--font-scale));
+      color: var(--text-tertiary);
+      text-align: center;
+    }
+
+    .detail__md-inline-code {
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: var(--surface-sunken);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: calc(13px * var(--font-scale));
+      color: var(--text);
+    }
+
+    .detail__md-mention {
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .detail__md-link {
+      color: var(--primary);
+      text-decoration: underline;
+    }
+
+    .detail__md-divider {
+      height: 1px;
+      margin: 12px 0;
+      background: var(--border);
+    }
+
+    .detail__md-code {
+      margin: 8px 0;
+      overflow: hidden;
+      border-radius: 10px;
+      background: var(--surface-sunken);
+    }
+
+    .detail__md-code-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .detail__md-code-lang {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: calc(11px * var(--font-scale));
+      letter-spacing: 0.3px;
+      color: var(--text-tertiary);
+    }
+
+    .detail__md-code-copy {
+      font-size: calc(11px * var(--font-scale));
+      font-weight: 600;
+      color: var(--primary);
+    }
+
+    .detail__md-code-scroll {
+      width: 100%;
+    }
+
+    .detail__md-code-text {
+      display: block;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, monospace;
+      font-size: calc(12.5px * var(--font-scale));
+      line-height: 1.55;
+      color: var(--text);
+      white-space: pre;
+    }
+
+    .detail__md-space {
+      height: 6px;
+    }
+  }
+
+  &__meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 4px;
+    font-size: calc(11px * var(--font-scale));
+    line-height: 1.4;
+    color: var(--text-tertiary);
+
+    &--failed {
+      color: var(--danger);
+    }
+  }
+
+  &__failure {
+    font-weight: 600;
+    color: var(--danger);
+  }
+
+  &__elapsed {
+    color: var(--text-tertiary);
+  }
+
+  &__meta--failed &__elapsed {
+    color: var(--danger);
+  }
+
+  &__quick-actions {
+    width: 100%;
+    padding: 0 2px;
+  }
+}
+
+/* Keep file cards readable on the solid user bubble. */
+.chat-message-bubble--user {
+  .chat-attachment-grid__file {
+    border-color: rgba(255, 255, 255, 0.4);
+    background: rgba(255, 255, 255, 0.16);
+  }
+
+  .chat-attachment-grid__file-icon,
+  .chat-attachment-grid__file-name {
+    color: var(--on-primary);
+  }
+}

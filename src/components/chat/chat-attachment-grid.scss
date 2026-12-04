@@ -1,0 +1,46 @@
+/* Message attachments: image thumbnails plus filename cards. */
+
+.chat-attachment-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+
+  &__image {
+    width: 92px;
+    height: 92px;
+    flex-shrink: 0;
+    overflow: hidden;
+    border-radius: 10px;
+    background: var(--surface-sunken);
+  }
+
+  &__file {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    padding: 7px 10px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--surface-muted);
+  }
+
+  &__file-icon {
+    flex-shrink: 0;
+    font-size: calc(13px * var(--font-scale));
+    line-height: 1.2;
+  }
+
+  &__file-name {
+    min-width: 0;
+    overflow: hidden;
+    font-size: calc(13px * var(--font-scale));
+    line-height: 1.3;
+    color: var(--text-secondary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}

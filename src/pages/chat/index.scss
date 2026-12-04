@@ -1,0 +1,178 @@
+/* Chat tab: self-drawn header, message transcript, run status and composer. */
+
+.chat {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 720px;
+  height: 100%;
+  margin: 0 auto;
+  box-sizing: border-box;
+  background: var(--bg);
+
+  &__header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-shrink: 0;
+    padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__heading {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+
+    &:active {
+      opacity: 0.75;
+    }
+  }
+
+  &__heading-text {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__title {
+    overflow: hidden;
+    font-size: calc(17px * var(--font-scale));
+    font-weight: 700;
+    line-height: 1.3;
+    color: var(--text);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__subtitle {
+    margin-top: 2px;
+    overflow: hidden;
+    font-size: calc(11px * var(--font-scale));
+    line-height: 1.4;
+    color: var(--text-tertiary);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__chevron {
+    flex-shrink: 0;
+    width: 7px;
+    height: 7px;
+    border-top: 1.5px solid var(--text-tertiary);
+    border-right: 1.5px solid var(--text-tertiary);
+    transform: rotate(45deg);
+  }
+
+  &__new {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--primary);
+    border-radius: 999px;
+    background: var(--primary-soft);
+
+    &:active {
+      opacity: 0.75;
+    }
+  }
+
+  &__new-text {
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    line-height: 1;
+    color: var(--primary);
+  }
+
+  &__banner {
+    flex-shrink: 0;
+    padding: 9px 16px;
+    background: var(--danger-soft);
+    border-bottom: 1px solid var(--border);
+  }
+
+  &__banner-text {
+    font-size: calc(12px * var(--font-scale));
+    line-height: 1.5;
+    color: var(--danger);
+  }
+
+  &__body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+
+  &__messages {
+    height: 100%;
+    box-sizing: border-box;
+  }
+
+  &__messages-inner {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    box-sizing: border-box;
+    padding: 14px 12px 18px;
+  }
+
+  &__message {
+    width: 100%;
+    min-width: 0;
+  }
+
+  &__anchor {
+    width: 100%;
+    height: 1px;
+  }
+
+  &__run {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 2px 2px 4px;
+  }
+
+  &__empty {
+    padding: 40px 20px;
+  }
+
+  &__to-bottom {
+    position: absolute;
+    right: 16px;
+    bottom: 14px;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 34px;
+    padding: 0 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    box-shadow: var(--shadow-card);
+
+    &:active {
+      opacity: 0.8;
+    }
+  }
+
+  &__to-bottom-text {
+    font-size: calc(12px * var(--font-scale));
+    font-weight: 600;
+    line-height: 1;
+    color: var(--text-secondary);
+  }
+
+  &__composer {
+    flex-shrink: 0;
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+  }
+}
