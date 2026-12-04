@@ -8,6 +8,8 @@ export default defineAppConfig({
     'pages/create/index',
     'pages/workspace/index',
     'pages/inbox-archive/index',
+    'pages/chat/index',
+    'pages/chat-sessions/index',
   ],
   window: {
     backgroundTextStyle: 'light',
@@ -27,6 +29,12 @@ export default defineAppConfig({
         text: '收件箱',
         iconPath: 'assets/tab/inbox.png',
         selectedIconPath: 'assets/tab/inbox-active.png',
+      },
+      {
+        pagePath: 'pages/chat/index',
+        text: '聊天',
+        iconPath: 'assets/tab/chat.png',
+        selectedIconPath: 'assets/tab/chat-active.png',
       },
       {
         pagePath: 'pages/issues/index',
