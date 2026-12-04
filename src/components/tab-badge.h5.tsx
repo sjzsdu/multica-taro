@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { View, Text } from '@tarojs/components'
+import { useDidHide, useDidShow } from '@tarojs/taro'
 import { useUnreadCount } from '@/hooks/use-api'
 import { useChatUnreadCount } from '@/hooks/use-chat'
 import { useAuthStore } from '@/stores/auth-store'
@@ -19,12 +20,19 @@ export function TabBadge() {
   const { data: inboxCount } = useUnreadCount()
   const { data: chatCount } = useChatUnreadCount()
   const [host, setHost] = useState<HTMLElement | null>(null)
+  // Every tab page stays mounted on H5, and each renders its own <TabBadge />.
+  // Portal only from the page that is actually visible so hidden pages do not
+  // leave duplicate badges (or stale numbers) over the tab bar.
+  const [visible, setVisible] = useState(false)
 
   useEffect(() => {
     setHost(document.body)
   }, [])
 
-  if (!authed || !host) {
+  useDidShow(() => setVisible(true))
+  useDidHide(() => setVisible(false))
+
+  if (!authed || !host || !visible) {
     return null
   }
 

@@ -24,7 +24,7 @@ export interface AgentInvokeDecision {
 /** Only the fields the invocation gate reads; all optional on the wire. */
 export type InvokableAgent = Pick<
   Agent,
-  'owner_id' | 'permission_mode' | 'invocation_targets'
+  'owner_id' | 'permission_mode' | 'invocation_targets' | 'visibility'
 >
 
 export function canInvokeAgent(agent: InvokableAgent, ctx: AgentInvokeContext): AgentInvokeDecision {
@@ -35,6 +35,18 @@ export function canInvokeAgent(agent: InvokableAgent, ctx: AgentInvokeContext): 
   // The owner may always invoke their own agent, regardless of mode.
   if (agent.owner_id != null && agent.owner_id === ctx.userId) {
     return { allowed: true }
+  }
+
+  // Backends that predate the permission model send neither field. Fall back
+  // to the legacy `visibility` flag so workspace agents stay invokable instead
+  // of disappearing from the picker.
+  if (agent.permission_mode == null && agent.invocation_targets == null) {
+    if (agent.visibility === 'workspace') {
+      return ctx.role
+        ? { allowed: true }
+        : { allowed: false, reason: 'not_member' }
+    }
+    return { allowed: false, reason: 'private_visibility' }
   }
 
   if (agent.permission_mode === 'private') {

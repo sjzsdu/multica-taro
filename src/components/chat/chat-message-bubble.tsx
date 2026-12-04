@@ -3,7 +3,11 @@ import { Text, View } from '@tarojs/components'
 import type { ChatMessage } from '@/api/types'
 import { MarkdownBody } from '@/components/markdown'
 import { parseMarkdown } from '@/utils/markdown'
-import { failureReasonLabel, formatElapsedMs } from '@/utils/chat-format'
+import {
+  failureReasonLabel,
+  formatElapsedMs,
+  formatUserContent,
+} from '@/utils/chat-format'
 import { ChatQuickActions } from './chat-quick-actions'
 import { ChatAttachmentGrid } from './chat-attachment-grid'
 import './chat-message-bubble.scss'
@@ -50,7 +54,9 @@ export function ChatMessageBubble({
               <MarkdownBody blocks={blocks} withAnchors={false} compact />
             ) : null
           ) : (
-            <Text className='chat-message-bubble__text'>{content}</Text>
+            <Text className='chat-message-bubble__text'>
+              {formatUserContent(content)}
+            </Text>
           )}
           {attachments.length > 0 ? (
             <ChatAttachmentGrid attachments={attachments} />

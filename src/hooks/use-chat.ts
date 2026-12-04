@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import {
   useInfiniteQuery,
   useMutation,
@@ -8,6 +9,7 @@ import {
 } from '@tanstack/react-query'
 import Taro from '@tarojs/taro'
 import * as chatApi from '@/api/endpoints/chat'
+import { USE_MOCK } from '@/api/mock'
 import type {
   ChatMessage,
   ChatMessagesPage,
@@ -92,12 +94,38 @@ export function useChatMessages(sessionId: string) {
 
 export function useChatPendingTask(sessionId: string) {
   const slug = useSlug()
-  return useQuery<ChatPendingTask>({
+  const queryClient = useQueryClient()
+  const query = useQuery<ChatPendingTask>({
     queryKey: chatKeys.pendingTask(slug, sessionId),
     queryFn: () => chatApi.getPendingChatTask(sessionId),
     enabled: Boolean(slug && sessionId),
-    refetchInterval: (query) => (query.state.data?.task_id ? 5000 : false),
+    // The mock backend appends its canned reply on a 3s timer and emits no
+    // realtime event, so poll faster there. Live servers push `chat:done`;
+    // the slower poll is only a safety net.
+    refetchInterval: (query) =>
+      query.state.data?.task_id ? (USE_MOCK ? 500 : 5000) : false,
   })
+
+  // A running → idle transition means the turn finished and a reply was
+  // persisted. Refresh the transcript and list here so the reply shows up even
+  // when no `chat:done` event arrives (mock mode, or a socket that just
+  // reconnected). Scoped to the same session so switching sessions never
+  // triggers a stray refetch.
+  const previousRef = useRef<{ sessionId: string; taskId: string | null }>({
+    sessionId,
+    taskId: null,
+  })
+  useEffect(() => {
+    const taskId = query.data?.task_id ?? null
+    const previous = previousRef.current
+    previousRef.current = { sessionId, taskId }
+    if (previous.sessionId !== sessionId || !previous.taskId || taskId) return
+    void queryClient.invalidateQueries({ queryKey: chatKeys.messages(slug, sessionId) })
+    void queryClient.invalidateQueries({ queryKey: chatKeys.sessions(slug) })
+    void queryClient.invalidateQueries({ queryKey: chatKeys.unreadCount(slug) })
+  }, [query.data?.task_id, queryClient, slug, sessionId])
+
+  return query
 }
 
 export function useChatUnreadCount() {

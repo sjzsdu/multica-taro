@@ -76,3 +76,17 @@ export function failureReasonLabel(reason: string | null | undefined): string {
 export function chatSessionTitle(title: string | null | undefined): string {
   return title || '新聊天'
 }
+
+const MARKDOWN_IMAGE_PATTERN = /!\[([^\]]*)\]\(([^)]*)\)/g
+
+/**
+ * User turns render as plain text, so a markdown image would be shown as its
+ * raw URL. Inline images (especially base64 data URIs) would then stretch the
+ * bubble into an unreadable wall of text. Collapse them to a short label;
+ * assistant turns still render markdown through `MarkdownBody`.
+ */
+export function formatUserContent(content: string): string {
+  return content.replace(MARKDOWN_IMAGE_PATTERN, (_match, alt: string) =>
+    alt ? `[图片：${alt}]` : '[图片]',
+  )
+}
