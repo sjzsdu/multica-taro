@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Text, View } from '@tarojs/components'
 import type { ChatMessage } from '@/api/types'
+import { Avatar } from '@/components/ui'
 import { MarkdownBody } from '@/components/markdown'
 import { parseMarkdown } from '@/utils/markdown'
 import {
@@ -14,14 +15,23 @@ import './chat-message-bubble.scss'
 
 export interface ChatMessageBubbleProps {
   message: ChatMessage
+  /** Assistant identity drawn beside a full-width reply. */
+  agentName?: string
+  agentAvatarUrl?: string | null
   /** Disables the follow-up pills while a reply is in flight. */
   quickActionsDisabled?: boolean
   onPickQuickAction?: (prompt: string) => void | Promise<unknown>
 }
 
-/** One turn in a chat session: user bubble on the right, assistant on the left. */
+/**
+ * One turn in a chat session. Assistant replies span the column (avatar on the
+ * left, full-width body) so long Markdown is not squeezed into a narrow bubble;
+ * user turns keep the solid bubble on the right to separate the two voices.
+ */
 export function ChatMessageBubble({
   message,
+  agentName,
+  agentAvatarUrl,
   quickActionsDisabled = false,
   onPickQuickAction,
 }: ChatMessageBubbleProps) {
@@ -42,56 +52,89 @@ export function ChatMessageBubble({
   const attachments = message.attachments ?? []
   const quickActions = message.quick_actions ?? []
   const handlePick = onPickQuickAction ?? (() => undefined)
+  const hasBody = Boolean(content) || attachments.length > 0
+
+  const body = (
+    <>
+      {isAssistant ? (
+        content ? (
+          <MarkdownBody blocks={blocks} withAnchors={false} compact />
+        ) : null
+      ) : content ? (
+        <Text className='chat-message-bubble__text'>
+          {formatUserContent(content)}
+        </Text>
+      ) : null}
+      {attachments.length > 0 ? (
+        <ChatAttachmentGrid attachments={attachments} />
+      ) : null}
+    </>
+  )
+
+  const meta = failureReason ? (
+    <View className='chat-message-bubble__meta chat-message-bubble__meta--failed'>
+      <Text className='chat-message-bubble__failure'>
+        {failureReasonLabel(failureReason)}
+      </Text>
+      {elapsedMs !== null ? (
+        <Text className='chat-message-bubble__elapsed'>
+          失败耗时 {formatElapsedMs(elapsedMs)}
+        </Text>
+      ) : null}
+    </View>
+  ) : isAssistant && elapsedMs !== null ? (
+    <View className='chat-message-bubble__meta'>
+      <Text className='chat-message-bubble__elapsed'>
+        回复耗时 {formatElapsedMs(elapsedMs)}
+      </Text>
+    </View>
+  ) : null
+
+  const actions =
+    quickActions.length > 0 ? (
+      <View className='chat-message-bubble__quick-actions'>
+        <ChatQuickActions
+          actions={quickActions}
+          disabled={quickActionsDisabled}
+          onPick={handlePick}
+        />
+      </View>
+    ) : null
+
+  if (isAssistant) {
+    return (
+      <View className='chat-message-bubble chat-message-bubble--assistant'>
+        <View className='chat-message-bubble__row'>
+          <Avatar src={agentAvatarUrl} name={agentName} size='sm' />
+          <View className='chat-message-bubble__content'>
+            {hasBody ? (
+              <View
+                className={`chat-message-bubble__bubble chat-message-bubble__bubble--wide ${
+                  failureReason ? 'is-failed' : ''
+                }`}
+              >
+                {body}
+              </View>
+            ) : null}
+            {meta}
+            {actions}
+          </View>
+        </View>
+      </View>
+    )
+  }
 
   return (
-    <View className={`chat-message-bubble chat-message-bubble--${message.role}`}>
-      {content || attachments.length > 0 ? (
+    <View className='chat-message-bubble chat-message-bubble--user'>
+      {hasBody ? (
         <View
           className={`chat-message-bubble__bubble ${failureReason ? 'is-failed' : ''}`}
         >
-          {isAssistant ? (
-            content ? (
-              <MarkdownBody blocks={blocks} withAnchors={false} compact />
-            ) : null
-          ) : (
-            <Text className='chat-message-bubble__text'>
-              {formatUserContent(content)}
-            </Text>
-          )}
-          {attachments.length > 0 ? (
-            <ChatAttachmentGrid attachments={attachments} />
-          ) : null}
+          {body}
         </View>
       ) : null}
-
-      {failureReason ? (
-        <View className='chat-message-bubble__meta chat-message-bubble__meta--failed'>
-          <Text className='chat-message-bubble__failure'>
-            {failureReasonLabel(failureReason)}
-          </Text>
-          {elapsedMs !== null ? (
-            <Text className='chat-message-bubble__elapsed'>
-              失败耗时 {formatElapsedMs(elapsedMs)}
-            </Text>
-          ) : null}
-        </View>
-      ) : isAssistant && elapsedMs !== null ? (
-        <View className='chat-message-bubble__meta'>
-          <Text className='chat-message-bubble__elapsed'>
-            回复耗时 {formatElapsedMs(elapsedMs)}
-          </Text>
-        </View>
-      ) : null}
-
-      {quickActions.length > 0 ? (
-        <View className='chat-message-bubble__quick-actions'>
-          <ChatQuickActions
-            actions={quickActions}
-            disabled={quickActionsDisabled}
-            onPick={handlePick}
-          />
-        </View>
-      ) : null}
+      {meta}
+      {actions}
     </View>
   )
 }

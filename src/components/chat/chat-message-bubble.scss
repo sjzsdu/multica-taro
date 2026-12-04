@@ -1,5 +1,6 @@
 /* Chat thread bubbles. User turns are solid and right-aligned; assistant turns
- * are white cards on the left. Markdown keeps the shared class names from
+ * are full-width rows (avatar + body) so long replies are not squeezed into a
+ * narrow bubble. Markdown keeps the shared class names from
  * `@/components/markdown`, styled here because the bubble can render outside
  * the issue detail screen. */
 
@@ -15,7 +16,25 @@
   }
 
   &--assistant {
+    align-items: stretch;
+  }
+
+  /* Assistant turns: avatar on the left, body filling the rest of the width. */
+  &__row {
+    display: flex;
     align-items: flex-start;
+    gap: 10px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  &__content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding-top: 2px;
   }
 
   &__bubble {
@@ -44,6 +63,29 @@
 
     &.is-failed {
       border: 1.5px solid var(--danger);
+    }
+  }
+
+  /* Assistant body: no card chrome, it simply fills the text column. */
+  &__bubble--wide {
+    width: 100%;
+    max-width: 100%;
+    padding: 0;
+    color: var(--text);
+  }
+
+  &--assistant &__bubble--wide {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+
+    /* A failed reply keeps an error frame around the whole column. */
+    &.is-failed {
+      padding: 10px 12px;
+      border: 1.5px solid var(--danger);
+      border-radius: 12px;
+      background: var(--danger-soft);
     }
   }
 

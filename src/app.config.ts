@@ -31,7 +31,9 @@ export default defineAppConfig({
         selectedIconPath: 'assets/tab/inbox-active.png',
       },
       {
-        pagePath: 'pages/chat/index',
+        // The chat tab is the session list; the conversation itself is a
+        // secondary page (`pages/chat/index`) opened from a row.
+        pagePath: 'pages/chat-sessions/index',
         text: '聊天',
         iconPath: 'assets/tab/chat.png',
         selectedIconPath: 'assets/tab/chat-active.png',

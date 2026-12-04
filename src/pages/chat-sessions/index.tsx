@@ -1,19 +1,21 @@
 import { useMemo, useState } from 'react'
 import { View, Text, ScrollView, Input } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useDidShow } from '@tarojs/taro'
 import type { Agent, ChatSession } from '@/api/types'
 import { errorMessage } from '@/api/client'
 import { ChatAgentPicker } from '@/components/chat/chat-agent-picker'
 import { ChatSessionRow } from '@/components/chat/chat-session-row'
+import { TabBadge } from '@/components/tab-badge'
 import {
   BottomSheet,
   Chevron,
   EmptyState,
   InlineError,
+  PageHeader,
   PrimaryButton,
   Spinner,
-  SubPageHeader,
 } from '@/components/ui'
+import { useAuthGuard } from '@/hooks/use-auth-guard'
 import {
   useArchiveChatSession,
   useChatSessions,
@@ -27,6 +29,7 @@ import { chatErrorMessage, chatSessionTitle } from '@/utils/chat-format'
 import './index.scss'
 
 export default function ChatSessionsPage() {
+  const status = useAuthGuard()
   const sessionsQuery = useChatSessions()
 
   const activeSessionId = useChatStore((state) => state.activeSessionId)
@@ -46,6 +49,13 @@ export default function ChatSessionsPage() {
 
   const sessions = useMemo(() => sessionsQuery.data ?? [], [sessionsQuery.data])
 
+  // Coming back from a conversation leaves the last message / unread flag
+  // stale; refresh the list whenever this tab becomes visible again.
+  const refetchSessions = sessionsQuery.refetch
+  useDidShow(() => {
+    if (status === 'authenticated') void refetchSessions()
+  })
+
   const pinned = useMemo(
     () => sessions.filter((session) => session.status !== 'archived' && session.pinned),
     [sessions],
@@ -63,18 +73,18 @@ export default function ChatSessionsPage() {
     ? sessions.find((session) => session.id === menuSessionId) ?? null
     : null
 
-  /** Leave the list the same way `SubPageHeader` does when there is history. */
-  const goBack = () => {
-    if (Taro.getCurrentPages().length > 1) {
-      void Taro.navigateBack()
-      return
-    }
-    void Taro.redirectTo({ url: '/pages/chat/index' })
+  /**
+   * The conversation is a pushed page now; the list is the chat tab root, so
+   * opening a row must not leave the tab (that needs `switchTab`).
+   */
+  const openChat = (id: string) => {
+    setActiveSession(id)
+    setPickerOpen(false)
+    void Taro.navigateTo({ url: `/pages/chat/index?session=${id}` })
   }
 
   const handleSelect = (session: ChatSession) => {
-    setActiveSession(session.id)
-    goBack()
+    openChat(session.id)
   }
 
   const openMenu = (session: ChatSession) => {
@@ -154,10 +164,9 @@ export default function ChatSessionsPage() {
       { agent_id: agent.id },
       {
         onSuccess: (session) => {
-          setActiveSession(session.id)
           setSelectedAgent(agent.id)
           Taro.showToast({ title: '已创建对话', icon: 'none' })
-          goBack()
+          openChat(session.id)
         },
         onError: (error) => Taro.showToast({ title: chatErrorMessage(error), icon: 'none' }),
       },
@@ -174,9 +183,13 @@ export default function ChatSessionsPage() {
     />
   )
 
+  if (status === 'loading') {
+    return <Spinner label='正在恢复会话…' />
+  }
+
   return (
     <View className='chat-sessions'>
-      <SubPageHeader
+      <PageHeader
         title='聊天'
         right={
           <Text className='chat-sessions__new' onClick={() => setPickerOpen(true)}>
@@ -294,6 +307,8 @@ export default function ChatSessionsPage() {
         onClose={() => setPickerOpen(false)}
         onSelect={handlePickAgent}
       />
+
+      <TabBadge />
     </View>
   )
 }

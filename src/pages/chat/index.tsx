@@ -8,7 +8,6 @@ import {
   PrimaryButton,
   Spinner,
 } from '@/components/ui'
-import { TabBadge } from '@/components/tab-badge'
 import { ChatAgentPicker } from '@/components/chat/chat-agent-picker'
 import {
   ChatComposer,
@@ -533,8 +532,13 @@ export default function ChatPage() {
     }
   }
 
+  /** The conversation is a pushed page; its back target is the chat tab. */
   const openSessionList = () => {
-    void Taro.navigateTo({ url: '/pages/chat-sessions/index' })
+    if (Taro.getCurrentPages().length > 1) {
+      void Taro.navigateBack()
+      return
+    }
+    void Taro.switchTab({ url: '/pages/chat-sessions/index' })
   }
 
   if (status === 'loading') {
@@ -551,7 +555,10 @@ export default function ChatPage() {
   return (
     <View className='chat'>
       <View className='chat__header'>
-        <View className='chat__heading' onClick={openSessionList}>
+        <View className='chat__back' onClick={openSessionList}>
+          <View className='chat__back-arrow' />
+        </View>
+        <View className='chat__heading'>
           {currentAgent ? (
             <Avatar
               src={currentAgent.avatar_url}
@@ -563,7 +570,6 @@ export default function ChatPage() {
             <Text className='chat__title'>{title}</Text>
             <Text className='chat__subtitle'>{subtitle}</Text>
           </View>
-          <View className='chat__chevron' />
         </View>
         <View className='chat__new' onClick={handleNewChat}>
           <Text className='chat__new-text'>新对话</Text>
@@ -642,6 +648,8 @@ export default function ChatPage() {
               >
                 <ChatMessageBubble
                   message={message}
+                  agentName={currentAgent?.name}
+                  agentAvatarUrl={currentAgent?.avatar_url}
                   quickActionsDisabled={sending}
                   onPickQuickAction={handleQuickAction}
                 />
@@ -708,8 +716,6 @@ export default function ChatPage() {
         onClose={() => setPickerOpen(false)}
         onSelect={handlePickAgent}
       />
-
-      <TabBadge />
     </View>
   )
 }

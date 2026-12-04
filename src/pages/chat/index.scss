@@ -26,10 +26,6 @@
     gap: 10px;
     flex: 1;
     min-width: 0;
-
-    &:active {
-      opacity: 0.75;
-    }
   }
 
   &__heading-text {
@@ -59,12 +55,29 @@
     white-space: nowrap;
   }
 
-  &__chevron {
+  /* Back to the session list (the chat tab root). */
+  &__back {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
-    width: 7px;
-    height: 7px;
-    border-top: 1.5px solid var(--text-tertiary);
-    border-right: 1.5px solid var(--text-tertiary);
+    width: 34px;
+    height: 34px;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--bg);
+
+    &:active {
+      background: var(--surface-sunken);
+    }
+  }
+
+  &__back-arrow {
+    width: 8px;
+    height: 8px;
+    margin-right: 3px;
+    border-left: 1.8px solid var(--text);
+    border-bottom: 1.8px solid var(--text);
     transform: rotate(45deg);
   }
 

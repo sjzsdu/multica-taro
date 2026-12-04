@@ -1,8 +1,7 @@
 .chat-sessions {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  height: 100dvh;
+  height: 100%;
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
@@ -88,7 +87,9 @@
   }
 
   &__bottom-space {
-    height: calc(28px + env(safe-area-inset-bottom));
+    /* The H5 tab page shell is one tab-bar taller than the visible panel, so
+     * the last row needs that much clearance at the end of the scroll. */
+    height: calc(74px + env(safe-area-inset-bottom));
   }
 
   /* --- Row action sheet --- */
