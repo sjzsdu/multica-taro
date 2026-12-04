@@ -1,0 +1,51 @@
+.chat-run-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 2px;
+}
+
+.chat-run-status__dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--text-tertiary);
+
+  &--waiting {
+    background: var(--warning);
+  }
+
+  &--queued {
+    background: var(--text-tertiary);
+  }
+
+  &--running {
+    background: var(--primary);
+    animation: chat-run-status-pulse 1.4s ease-in-out infinite;
+  }
+}
+
+.chat-run-status__label {
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.chat-run-status__elapsed {
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.4;
+  color: var(--text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes chat-run-status-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}

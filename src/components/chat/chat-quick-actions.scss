@@ -1,0 +1,63 @@
+/* Suggested follow-up pills under a chat bubble. */
+
+.chat-quick-actions {
+  width: 100%;
+  white-space: nowrap;
+
+  &__track {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 0;
+  }
+
+  &__pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    max-width: 260px;
+    min-height: 34px;
+    padding: 0 13px;
+    box-sizing: border-box;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    transition: opacity 0.16s ease;
+
+    &.is-primary {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+
+      .chat-quick-actions__label {
+        color: var(--primary);
+      }
+    }
+
+    &.is-disabled {
+      opacity: 0.5;
+    }
+
+    &:active {
+      opacity: 0.75;
+    }
+  }
+
+  &__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 500;
+    line-height: 1.2;
+    color: var(--text-secondary);
+    white-space: nowrap;
+  }
+
+  &__arrow {
+    flex-shrink: 0;
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 600;
+    color: var(--primary);
+  }
+}

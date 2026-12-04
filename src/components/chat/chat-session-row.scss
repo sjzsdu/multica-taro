@@ -1,0 +1,110 @@
+/* Session row used by the chat session list. */
+
+.chat-session-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  transition: background 0.16s ease;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &:active {
+    background: var(--surface-sunken);
+  }
+
+  &.is-active {
+    background: var(--primary-soft);
+  }
+
+  &__body {
+    flex: 1;
+    min-width: 0;
+  }
+
+  &__heading {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  &__pin {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--surface-sunken);
+    color: var(--text-secondary);
+    font-size: calc(11px * var(--font-scale));
+    font-weight: 600;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+
+  &__title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: calc(15px * var(--font-scale));
+    font-weight: 400;
+    line-height: 1.4;
+    color: var(--text);
+    white-space: nowrap;
+
+    &.is-unread {
+      font-weight: 650;
+    }
+  }
+
+  &__preview {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-top: 3px;
+    font-size: calc(13px * var(--font-scale));
+    line-height: 1.45;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+
+    &.is-failed {
+      color: var(--danger);
+    }
+  }
+
+  &__side {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    flex-shrink: 0;
+    min-width: 40px;
+  }
+
+  &__time {
+    font-size: calc(11px * var(--font-scale));
+    color: var(--text-tertiary);
+    white-space: nowrap;
+  }
+
+  &__more {
+    flex-shrink: 0;
+    min-width: 28px;
+    padding: 6px 2px 6px 4px;
+    margin: -6px -4px -6px 0;
+    box-sizing: border-box;
+    text-align: center;
+    font-size: calc(16px * var(--font-scale));
+    font-weight: 600;
+    line-height: 1;
+    color: var(--text-tertiary);
+
+    &:active {
+      color: var(--primary);
+    }
+  }
+}

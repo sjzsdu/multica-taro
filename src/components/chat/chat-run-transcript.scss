@@ -1,0 +1,96 @@
+.chat-run-transcript {
+  margin-top: 6px;
+}
+
+.chat-run-transcript__toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 2px;
+
+  &:active {
+    opacity: 0.7;
+  }
+}
+
+.chat-run-transcript__chevron {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-right: 1.5px solid var(--text-tertiary);
+  border-bottom: 1.5px solid var(--text-tertiary);
+  transform: rotate(-45deg);
+  transition: transform 0.15s ease;
+
+  .is-open & {
+    transform: rotate(45deg);
+  }
+}
+
+.chat-run-transcript__title {
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.4;
+  color: var(--text-tertiary);
+}
+
+.chat-run-transcript__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-muted);
+}
+
+.chat-run-transcript__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+}
+
+.chat-run-transcript__tool {
+  flex-shrink: 0;
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.chat-run-transcript__summary {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.5;
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.chat-run-transcript__result-label {
+  flex-shrink: 0;
+  font-size: calc(11px * var(--font-scale));
+  line-height: 1.5;
+  color: var(--text-tertiary);
+}
+
+.chat-run-transcript__result {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.5;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.chat-run-transcript__error {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(12px * var(--font-scale));
+  line-height: 1.5;
+  color: var(--danger);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
