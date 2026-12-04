@@ -23,7 +23,7 @@ import {
   useUpdateChatSession,
 } from '@/hooks/use-chat'
 import { useChatStore } from '@/stores/chat-store'
-import { chatSessionTitle } from '@/utils/chat-format'
+import { chatErrorMessage, chatSessionTitle } from '@/utils/chat-format'
 import './index.scss'
 
 export default function ChatSessionsPage() {
@@ -95,7 +95,7 @@ export default function ChatSessionsPage() {
           closeMenu()
           Taro.showToast({ title: '已重命名', icon: 'none' })
         },
-        onError: (error) => Taro.showToast({ title: errorMessage(error), icon: 'none' }),
+        onError: (error) => Taro.showToast({ title: chatErrorMessage(error), icon: 'none' }),
       },
     )
   }
@@ -110,7 +110,7 @@ export default function ChatSessionsPage() {
           closeMenu()
           Taro.showToast({ title: pinnedValue ? '已置顶' : '已取消置顶', icon: 'none' })
         },
-        onError: (error) => Taro.showToast({ title: errorMessage(error), icon: 'none' }),
+        onError: (error) => Taro.showToast({ title: chatErrorMessage(error), icon: 'none' }),
       },
     )
   }
@@ -125,7 +125,7 @@ export default function ChatSessionsPage() {
           closeMenu()
           Taro.showToast({ title: nextArchived ? '已归档' : '已取消归档', icon: 'none' })
         },
-        onError: (error) => Taro.showToast({ title: errorMessage(error), icon: 'none' }),
+        onError: (error) => Taro.showToast({ title: chatErrorMessage(error), icon: 'none' }),
       },
     )
   }
@@ -145,7 +145,7 @@ export default function ChatSessionsPage() {
         closeMenu()
         Taro.showToast({ title: '已删除', icon: 'none' })
       },
-      onError: (error) => Taro.showToast({ title: errorMessage(error), icon: 'none' }),
+      onError: (error) => Taro.showToast({ title: chatErrorMessage(error), icon: 'none' }),
     })
   }
 
@@ -159,7 +159,7 @@ export default function ChatSessionsPage() {
           Taro.showToast({ title: '已创建对话', icon: 'none' })
           goBack()
         },
-        onError: (error) => Taro.showToast({ title: errorMessage(error), icon: 'none' }),
+        onError: (error) => Taro.showToast({ title: chatErrorMessage(error), icon: 'none' }),
       },
     )
   }

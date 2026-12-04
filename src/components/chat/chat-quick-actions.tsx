@@ -1,12 +1,7 @@
 import { useState } from 'react'
 import { ScrollView, Text, View } from '@tarojs/components'
+import type { ChatQuickAction } from '@/api/types'
 import './chat-quick-actions.scss'
-
-export type ChatQuickAction = {
-  label: string
-  prompt: string
-  primary?: boolean
-}
 
 /** Suggested follow-ups shown under a chat message; at most three are rendered. */
 export function ChatQuickActions({

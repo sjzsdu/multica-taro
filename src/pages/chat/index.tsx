@@ -36,13 +36,14 @@ import {
 } from '@/hooks/use-chat'
 import { errorMessage } from '@/api/client'
 import { uploadFile } from '@/api/endpoints/issues'
+import { USE_MOCK, rememberMockAttachment } from '@/api/mock'
 import type {
   Agent,
   Attachment,
   ChatMessage,
   TaskMessagePayload,
 } from '@/api/types'
-import { chatSessionTitle } from '@/utils/chat-format'
+import { chatSessionTitle, chatErrorMessage } from '@/utils/chat-format'
 import './index.scss'
 
 const MAX_ATTACHMENTS = 9
@@ -67,6 +68,8 @@ export default function ChatPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [atBottom, setAtBottom] = useState(true)
   const [scrollTarget, setScrollTarget] = useState('')
+  /** Task whose transcript stays collapsed after the turn finished. */
+  const [finishedRunTaskId, setFinishedRunTaskId] = useState('')
 
   const atBottomRef = useRef(true)
   const bottomAnchorFlipRef = useRef(false)
@@ -77,6 +80,10 @@ export default function ChatPage() {
   const previousMessageCountRef = useRef(0)
   const markedReadRef = useRef<string | null>(null)
   const freshBaseRef = useRef<string | null>(null)
+  const previousRunningTaskRef = useRef('')
+  /** True between requesting an older page and the anchored scroll landing. */
+  const loadOlderGuardRef = useRef(false)
+  const loadOlderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const sessionsQuery = useChatSessions()
   const agentsQuery = useAgents()
@@ -116,11 +123,11 @@ export default function ChatPage() {
     const pages = messagesQuery.data?.pages ?? []
     const seen = new Set<string>()
     const rows: ChatMessage[] = []
-    // API pages are newest first; walk pages and rows backwards for a
-    // chronological transcript.
+    // Page 0 is the newest window and each page is chronological inside, so
+    // walking the pages backwards yields one oldest-first transcript.
     for (let pageIndex = pages.length - 1; pageIndex >= 0; pageIndex -= 1) {
       const page = pages[pageIndex]
-      for (let rowIndex = page.messages.length - 1; rowIndex >= 0; rowIndex -= 1) {
+      for (let rowIndex = 0; rowIndex < page.messages.length; rowIndex += 1) {
         const message = page.messages[rowIndex]
         if (seen.has(message.id)) continue
         seen.add(message.id)
@@ -153,9 +160,12 @@ export default function ChatPage() {
   const pendingTask = pendingQuery.data
   const runningTaskId = pendingTask?.task_id || ''
   const sending = Boolean(runningTaskId) || sendMessage.isPending
+  // A finished turn keeps its transcript on screen, collapsed, instead of the
+  // whole block unmounting when the pending task clears.
+  const transcriptTaskId = runningTaskId || finishedRunTaskId
   const runMessages = useChatRunStore((state) =>
-    runningTaskId
-      ? state.runs[runningTaskId] ?? EMPTY_RUN_MESSAGES
+    transcriptTaskId
+      ? state.runs[transcriptTaskId] ?? EMPTY_RUN_MESSAGES
       : EMPTY_RUN_MESSAGES,
   )
 
@@ -164,16 +174,19 @@ export default function ChatPage() {
       (currentAgent.runtime_bound === false ||
         currentAgent.runtime_availability === 'offline'),
   )
+  const archived = session?.status === 'archived'
   const noAgents = agentsQuery.isSuccess && availableAgents.length === 0
   const agentMissing =
     Boolean(activeAgentId) && agentsQuery.isSuccess && !currentAgent
-  const banner = noAgents
-    ? '当前工作区没有可用的智能体，暂时无法回复'
-    : agentMissing
-      ? '当前智能体不可用，暂时无法回复'
-      : runtimeMissing
-        ? '智能体未绑定或离线运行时，暂时无法回复'
-        : ''
+  const banner = archived
+    ? '该对话已归档，取消归档后可继续发送'
+    : noAgents
+      ? '当前工作区没有可用的智能体，暂时无法回复'
+      : agentMissing
+        ? '当前智能体不可用，暂时无法回复'
+        : runtimeMissing
+          ? '智能体未绑定或离线运行时，暂时无法回复'
+          : ''
 
   const title = session ? chatSessionTitle(session.title) : '新对话'
   const subtitle = currentAgent?.name || '选择智能体开始对话'
@@ -241,12 +254,36 @@ export default function ChatPage() {
 
   // A different session starts pinned to the bottom.
   useEffect(() => {
-    if (lastSessionRef.current === sessionId) return
+    const previousSessionId = lastSessionRef.current
+    if (previousSessionId === sessionId) return
     lastSessionRef.current = sessionId
     pendingAnchorRef.current = null
+    if (previousSessionId) {
+      // Run transcripts belong to the session they streamed in. A first
+      // assignment (no session → new session) keeps the frames of the turn
+      // that is already streaming.
+      previousRunningTaskRef.current = ''
+      setFinishedRunTaskId('')
+      useChatRunStore.getState().resetAll()
+    }
     updateAtBottom(true)
     if (messages.length > 0) scrollToBottom()
   }, [sessionId, messages.length])
+
+  // A new turn replaces the previous turn's collapsed transcript, which keeps
+  // the run store from growing one entry per finished turn.
+  useEffect(() => {
+    const previous = previousRunningTaskRef.current
+    previousRunningTaskRef.current = runningTaskId
+    if (runningTaskId) {
+      if (previous && previous !== runningTaskId) {
+        useChatRunStore.getState().clearRun(previous)
+        setFinishedRunTaskId('')
+      }
+      return
+    }
+    if (previous) setFinishedRunTaskId(previous)
+  }, [runningTaskId])
 
   // New messages stick to the bottom only when the reader is already there.
   useEffect(() => {
@@ -255,13 +292,39 @@ export default function ChatPage() {
     if (messages.length > previous && atBottomRef.current) scrollToBottom()
   }, [messages.length])
 
+  /**
+   * Releases the "loading an older page" guard. It is held until the anchored
+   * scroll lands, because the freshly prepended rows keep `scrollTop` under the
+   * trigger threshold and would otherwise start a second `fetchNextPage` before
+   * the view jumps down.
+   */
+  const releaseOlderLoad = () => {
+    loadOlderGuardRef.current = false
+    if (loadOlderTimerRef.current) {
+      clearTimeout(loadOlderTimerRef.current)
+      loadOlderTimerRef.current = null
+    }
+  }
+
+  /** Holds the guard with a fallback release in case the anchor never lands. */
+  const holdOlderLoad = () => {
+    loadOlderGuardRef.current = true
+    if (loadOlderTimerRef.current) clearTimeout(loadOlderTimerRef.current)
+    loadOlderTimerRef.current = setTimeout(releaseOlderLoad, 800)
+  }
+
   // Once an older page lands, keep the previously-first message in view.
   useEffect(() => {
     if (messagesQuery.isFetchingNextPage) return
     const anchor = pendingAnchorRef.current
-    if (!anchor) return
+    if (!anchor) {
+      releaseOlderLoad()
+      return
+    }
     pendingAnchorRef.current = null
     setScrollTarget(`chat-msg-${anchor}`)
+    // The guard is only released once the jump is observed, or by this timer.
+    holdOlderLoad()
   }, [messagesQuery.isFetchingNextPage, messages.length])
 
   useDidShow(() => {
@@ -321,6 +384,9 @@ export default function ChatPage() {
       locals.map(async (local) => {
         try {
           const uploaded = await uploadFile(local.local_path as string)
+          // The mock backend owns no upload route; hand it the attachment so a
+          // later message refetch can rebuild it from `attachment_ids`.
+          if (USE_MOCK) rememberMockAttachment(uploaded)
           patchAttachments(draftKey, (items) =>
             items.map((item) =>
               item.id === local.id
@@ -355,6 +421,7 @@ export default function ChatPage() {
   const handleSend = async (text: string, ignoreAttachments = false) => {
     const content = text.trim()
     if (!content || sendMessage.isPending || createSession.isPending) return
+    if (archived) return
 
     const items = ignoreAttachments
       ? []
@@ -394,7 +461,7 @@ export default function ChatPage() {
           clearDraft(NEW_SESSION_DRAFT_KEY)
         }
       } catch (error) {
-        Taro.showToast({ title: errorMessage(error), icon: 'none' })
+        Taro.showToast({ title: chatErrorMessage(error), icon: 'none' })
         return
       }
     }
@@ -412,7 +479,7 @@ export default function ChatPage() {
       scrollToBottom()
     } catch (error) {
       // Keep the draft so the user can retry.
-      Taro.showToast({ title: errorMessage(error), icon: 'none' })
+      Taro.showToast({ title: chatErrorMessage(error), icon: 'none' })
     }
   }
 
@@ -446,14 +513,22 @@ export default function ChatPage() {
       updateAtBottom(contentHeight - top - viewportHeight < 90)
     }
 
+    if (top > 40) {
+      // The anchored jump has landed; older pages may be requested again.
+      releaseOlderLoad()
+    }
+
     if (
       top < 40 &&
+      !loadOlderGuardRef.current &&
       messagesQuery.hasNextPage &&
       !messagesQuery.isFetchingNextPage &&
       messages.length > 0 &&
       !pendingAnchorRef.current
     ) {
       pendingAnchorRef.current = messages[0]?.id ?? null
+      // Request-time hold: the landing effect re-arms it around the jump.
+      loadOlderGuardRef.current = true
       void messagesQuery.fetchNextPage()
     }
   }
@@ -585,7 +660,11 @@ export default function ChatPage() {
                   taskId={runningTaskId}
                 />
               </View>
-            ) : null}
+            ) : (
+              // Finished turn: keep the step list as a collapsed block instead
+              // of unmounting it the moment the pending task clears.
+              <ChatRunTranscript runMessages={runMessages} taskId={transcriptTaskId} />
+            )}
 
             <View id={BOTTOM_ANCHOR_A} className='chat__anchor' />
             <View id={BOTTOM_ANCHOR_B} className='chat__anchor' />
@@ -610,7 +689,7 @@ export default function ChatPage() {
           value={draftText}
           attachments={draftAttachments}
           sending={sending}
-          disabled={createSession.isPending}
+          disabled={createSession.isPending || archived}
           runtimeMissing={runtimeMissing}
           onChange={handleChange}
           onSend={(value) => {

@@ -444,14 +444,20 @@ export interface SendChatMessageResponse {
   attachment_ids?: string[]
 }
 
-/** One streamed task message (`task:message` event). */
+/** One streamed task message (`task:message` event payload). */
 export interface TaskMessagePayload {
   task_id: string
-  chat_session_id?: string
+  /**
+   * Set only for issue runs. Chat runs carry no session id in the payload —
+   * `chat_session_id` lives on the event envelope, so the client must match a
+   * frame to a chat turn through `task_id`.
+   */
+  issue_id?: string
   seq: number
   type: 'text' | 'thinking' | 'tool_use' | 'tool_result' | 'error'
   tool?: string
   content?: string
   input?: Record<string, unknown>
   output?: string
+  created_at?: string
 }

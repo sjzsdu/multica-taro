@@ -17,8 +17,13 @@ import type {
   ChatSession,
   SendChatMessageResponse,
 } from '@/api/types'
-import { errorMessage } from '@/api/client'
+import { useChatStore } from '@/stores/chat-store'
+import { useChatRunStore } from '@/stores/chat-run-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
+import { chatErrorMessage } from '@/utils/chat-format'
+
+/** Prefix of the optimistic task id written before the send response arrives. */
+export const CHAT_TEMP_TASK_PREFIX = 'temp-'
 
 /** Workspace-scoped chat query keys. */
 export const chatKeys = {
@@ -151,6 +156,38 @@ function emptyPage(message: ChatMessage): ChatMessagesPage {
   return { messages: [message], limit: 50, has_more: false, next_cursor: null }
 }
 
+interface MessageWriteOptions {
+  /**
+   * Create the cache entry when the session has never been fetched.
+   *
+   * Send paths pass `true`: a brand-new session must render its first message
+   * before any fetch exists, and the send's own code reconciles the placeholder
+   * page right after. Realtime handlers keep the default `false`: an event for
+   * a session this client never opened must not fabricate a one-message history
+   * that a later reader (with `staleTime: Infinity`) mistakes for the whole
+   * transcript.
+   */
+  seedIfMissing?: boolean
+}
+
+/**
+ * Fields present on `incoming` fill only the gaps in `existing`.
+ *
+ * A realtime echo carries no `attachments` (and no `elapsed_ms` / quick
+ * actions), so the richer row already in cache must win wherever it defines a
+ * field — in either arrival order.
+ */
+function mergeChatMessage(existing: ChatMessage, incoming: ChatMessage): ChatMessage {
+  const fills: Partial<ChatMessage> = {}
+  let filled = false
+  for (const key of Object.keys(incoming) as (keyof ChatMessage)[]) {
+    if (existing[key] !== undefined || incoming[key] === undefined) continue
+    Object.assign(fills, { [key]: incoming[key] })
+    filled = true
+  }
+  return filled ? { ...existing, ...fills } : existing
+}
+
 function updateMessagePages(
   queryClient: QueryClient,
   slug: string | null,
@@ -168,17 +205,23 @@ function updateMessagePages(
   )
 }
 
-/** Add a message to the newest page (API pages are newest first). */
+/**
+ * Add a message to the newest page. Page 0 is the newest window (later pages
+ * are older cursor pages) and every page is chronological inside, so a new
+ * message belongs at its END — same as the server and the web client.
+ */
 export function appendMessage(
   queryClient: QueryClient,
   slug: string | null,
   sessionId: string,
   message: ChatMessage,
+  { seedIfMissing = false }: MessageWriteOptions = {},
 ): void {
   queryClient.setQueryData<ChatMessagePages>(
     chatKeys.messages(slug, sessionId),
     (old) => {
       if (!old) {
+        if (!seedIfMissing) return old
         return { pages: [emptyPage(message)], pageParams: [null] }
       }
       if (old.pages.some((page) => page.messages.some((item) => item.id === message.id))) {
@@ -187,19 +230,24 @@ export function appendMessage(
       return {
         ...old,
         pages: old.pages.map((page, index) =>
-          index === 0 ? { ...page, messages: [message, ...page.messages] } : page,
+          index === 0 ? { ...page, messages: [...page.messages, message] } : page,
         ),
       }
     },
   )
 }
 
-/** Replace a message by id, or append it when it is not cached yet. */
+/**
+ * Merge a message by id, or append it when it is not cached yet. The cached row
+ * keeps every field it already defines, so a leaner realtime echo cannot strip
+ * `attachments` / `elapsed_ms` off a richer row.
+ */
 export function upsertMessage(
   queryClient: QueryClient,
   slug: string | null,
   sessionId: string,
   message: ChatMessage,
+  options: MessageWriteOptions = {},
 ): void {
   let found = false
   updateMessagePages(queryClient, slug, sessionId, (pages) =>
@@ -207,12 +255,14 @@ export function upsertMessage(
       const index = page.messages.findIndex((item) => item.id === message.id)
       if (index === -1) return page
       found = true
+      const merged = mergeChatMessage(page.messages[index], message)
+      if (merged === page.messages[index]) return page
       const messages = [...page.messages]
-      messages[index] = message
+      messages[index] = merged
       return { ...page, messages }
     }),
   )
-  if (!found) appendMessage(queryClient, slug, sessionId, message)
+  if (!found) appendMessage(queryClient, slug, sessionId, message, options)
 }
 
 /** Merge a partial update into a cached message. */
@@ -256,6 +306,11 @@ export function setPendingTask(
   pendingTask: ChatPendingTask,
 ): void {
   queryClient.setQueryData(chatKeys.pendingTask(slug, sessionId), pendingTask)
+  // Registering the real task id closes the send window: adopt the frames that
+  // arrived before this client could name the run.
+  if (pendingTask.task_id) {
+    useChatRunStore.getState().claimBufferedRun(pendingTask.task_id)
+  }
 }
 
 export function clearPendingTask(
@@ -321,16 +376,22 @@ export function useSendChatMessage() {
       )
 
       const now = new Date().toISOString()
-      const tempId = `temp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
-      appendMessage(queryClient, slug, sessionId, {
-        id: tempId,
-        chat_session_id: sessionId,
-        role: 'user',
-        content,
-        task_id: null,
-        created_at: now,
-        attachments: attachments ?? [],
-      })
+      const tempId = `${CHAT_TEMP_TASK_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+      appendMessage(
+        queryClient,
+        slug,
+        sessionId,
+        {
+          id: tempId,
+          chat_session_id: sessionId,
+          role: 'user',
+          content,
+          task_id: null,
+          created_at: now,
+          attachments: attachments ?? [],
+        },
+        { seedIfMissing: true },
+      )
       setPendingTask(queryClient, slug, sessionId, {
         task_id: tempId,
         status: 'queued',
@@ -346,6 +407,11 @@ export function useSendChatMessage() {
           chatKeys.messages(slug, sessionId),
           context.previousMessages,
         )
+      } else {
+        // Nothing was cached before the optimistic append (new session): drop
+        // the seeded entry, otherwise the rejected bubble would linger forever
+        // under `staleTime: Infinity`.
+        queryClient.removeQueries({ queryKey: chatKeys.messages(slug, sessionId) })
       }
       if (context?.previousPending) {
         queryClient.setQueryData(
@@ -358,16 +424,22 @@ export function useSendChatMessage() {
     },
     onSuccess: (response, { sessionId, content, attachments }, context) => {
       if (context?.tempId) removeMessage(queryClient, slug, sessionId, context.tempId)
-      upsertMessage(queryClient, slug, sessionId, {
-        id: response.message_id,
-        chat_session_id: sessionId,
-        role: 'user',
-        content,
-        task_id: response.task_id || null,
-        created_at:
-          response.message_created_at || response.created_at || new Date().toISOString(),
-        attachments: attachments ?? [],
-      })
+      upsertMessage(
+        queryClient,
+        slug,
+        sessionId,
+        {
+          id: response.message_id,
+          chat_session_id: sessionId,
+          role: 'user',
+          content,
+          task_id: response.task_id || null,
+          created_at:
+            response.message_created_at || response.created_at || new Date().toISOString(),
+          attachments: attachments ?? [],
+        },
+        { seedIfMissing: true },
+      )
       setPendingTask(queryClient, slug, sessionId, {
         task_id: response.task_id,
         status: response.queued ? 'queued' : 'running',
@@ -390,7 +462,7 @@ export function useCancelChatTask() {
       void queryClient.invalidateQueries({ queryKey: chatKeys.sessions(slug) })
     },
     onError: (error) => {
-      Taro.showToast({ title: errorMessage(error), icon: 'none' })
+      Taro.showToast({ title: chatErrorMessage(error), icon: 'none' })
     },
   })
 }
@@ -468,6 +540,12 @@ export function useDeleteChatSession() {
       queryClient.removeQueries({ queryKey: chatKeys.session(slug, id) })
       queryClient.removeQueries({ queryKey: chatKeys.messages(slug, id) })
       queryClient.removeQueries({ queryKey: chatKeys.pendingTask(slug, id) })
+      // The deleted session must not stay "active": the chat page would fall
+      // back to it on return and land on a 404.
+      if (useChatStore.getState().activeSessionId === id) {
+        useChatStore.getState().setActiveSession(null)
+      }
+      useChatStore.getState().clearDraft(id)
       queryClient.setQueryData<ChatSession[]>(chatKeys.sessions(slug), (old) =>
         old?.filter((session) => session.id !== id),
       )

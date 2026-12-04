@@ -206,7 +206,7 @@ src/components/tab-badge.scss      4 等分定位
 - 内容：
   - `chat-store`（zustand）：`activeSessionId`、`selectedAgentId`、`drafts: Record<string, {text, attachments}>`；`setActiveSession`、`setSelectedAgent`、`setDraft`、`clearDraft`、`pruneDrafts(sessionIds)`。
   - 持久化：手动读写 `Taro.getStorageSync/setStorageSync`，key `chat_ui_v1:<workspaceSlug>`（slug 取 `useWorkspaceStore.getState().currentSlug ?? 'default'`）；只持久化草稿与 selectedAgentId，不持久化 activeSessionId。
-  - `chat-run-store`（zustand，纯内存）：`runs: Record<taskId, TaskMessagePayload[]>`；`pushRunMessage(taskId, payload)` 按 `seq` 去重、上限 200 条；`clearRun(taskId)`；`resetAll()`（工作区切换时）。
+  - `chat-run-store`（zustand，纯内存）：`runs: Record<taskId, TaskMessagePayload[]>`；`pushRunMessage(taskId, payload)` 按 `seq` 去重、上限 200 条；`clearRun(taskId)`；`resetAll()`（工作区切换时）；`buffered` + `bufferRunMessage` / `claimBufferedRun`：发送响应返回前先暂存「taskId 还未注册」的首帧，拿到真实 taskId 后合并进 `runs`。
 - 完成标准：`npm run typecheck` 通过；不引入 `zustand/middleware`。
 
 ### T05 开发数据层
@@ -218,6 +218,8 @@ src/components/tab-badge.scss      4 等分定位
   - `src/api/mock.ts`：`USE_MOCK = !__LIVE_API__ && process.env.NODE_ENV === 'development'`，即 `TARO_APP_LIVE_API=1 npm run dev:h5` 走真实代理。
   - 新增 chat fixtures：3 个会话（1 个 pinned、1 个有未读、1 个已归档）、每个会话 8~15 条消息（含 1 条失败消息、1 条带 `elapsed_ms`、1 条带 `quick_actions`）、`pending-task` 支持「发送后返回 task_id，3 秒后模拟 `chat:done` 追加一条 assistant 消息」。
   - 支持 `POST .../messages` 追加到内存数组、`PATCH` 置顶/归档/改名、`DELETE` 删除、`/read` 清未读。
+  - `GET .../messages/page` 的分页方向与服务端一致：page 0 是最新窗口，**页内按 `created_at` 升序**，`next_cursor` 指向页内最旧的那条（服务端先按 `created_at DESC, id DESC` 取窗口再整页反转）；mock 用 `windowed.slice(-limit)` 取尾部、**不做 newest-first 反转**，避免 mock 掩盖客户端的顺序问题。
+  - `POST .../messages` 落库时把 `attachment_ids` 映射成附件对象（mock 内维护 `MOCK_ATTACHMENTS` 注册表），否则回复后的整页 refetch 会让图片预览消失。
   - 不改动既有 fixtures 行为。
 - 完成标准：`npm run typecheck`；`npm run dev:h5` 打开 `/pages/chat/index` 能看到 mock 会话（页面在 T13 落地前可用临时直连 URL 验证，或在 T17 验收）。
 
@@ -332,9 +334,9 @@ src/components/tab-badge.scss      4 等分定位
     - `chat:quick_actions` → `patchMessage(message_id, {quick_actions})`。
     - `chat:session_read` → 本地置 `has_unread=false`（失效即可）。
     - `chat:session_created|updated|deleted|wakeup_changed`、`chat:cancel_finalized` → 失效会话列表；`deleted` 额外移除缓存，若等于 `activeSessionId` 则清空。
-    - `task:message` 且 `payload.chat_session_id` → `pushRunMessage(task_id, payload)`，返回 `true`（不触发 issue 失效）。
-    - 其余 `task:*` → 失效当前 slug 下所有 pending-task 查询。
-  - `realtime-bridge.tsx`：在 `handleMessage` 顶部加 `if (type.startsWith('chat:') || type === 'task:message') { if (applyChatEvent(...)) return }`；删除 `process.env.NODE_ENV !== 'production'` 的早退（`config/dev.ts` 已配好 `/ws` 代理且关闭了 devServer 自带 WS）。
+    - `task:message` → 用 `task_id` 判定是否持有该轨迹（run store 里已有帧，或该 session 的 `pending-task` 缓存指向它），命中则 `pushRunMessage(task_id, payload)` 并返回 `true`（不触发 issue 失效）。发送响应还没回来（`pending-task` 仍是 `temp-*` 占位）时，首个帧先写入 `chat-run-store` 的 `bufferRunMessage`，等 `setPendingTask` 写入真实 taskId 时用 `claimBufferedRun` 合并，保证首帧不丢；无 `issue_id` 的聊天帧一律返回 `true`。
+    - 其余 `task:*` → 失效当前 slug 下所有 pending-task 查询；带 `chat_session_id` 的聊天生命周期事件（`task:queued` / `dispatched` / `completed` 等）返回 `true` 消费掉，不再落到 bridge 的通用 `task:*` 分支失效 issues；只有 issue 运行事件返回 `false`。
+  - `realtime-bridge.tsx`：在 `handleMessage` 顶部无条件调用 `applyChatEvent(...)`，返回 `true` 即 return；`applyChatEvent` 内部只接管 `chat:*` 与 `task:*`，其余事件返回 `false` 继续走 issue/inbox 分支。删除 `process.env.NODE_ENV !== 'production'` 的早退（`config/dev.ts` 已配好 `/ws` 代理且关闭了 devServer 自带 WS）。
   - 断线重连后调用 `queryClient.invalidateQueries({ queryKey: ['chat'] })`（用 `onStatus` 回调检测从 `disconnected → connected`）。
 - 完成标准：`npm run typecheck`、`npm run build:h5`；`npm run dev:h5` 下 WS 能连上（Network 面板 `101 Switching Protocols`）。
 
@@ -416,7 +418,7 @@ chat-run-store：纯内存，runs: Record<taskId, TaskMessagePayload[]>；pushRu
 2) src/api/mock.ts 的 USE_MOCK 改为 !__LIVE_API__ && process.env.NODE_ENV === 'development'，并在文件顶部注释同步说明 TARO_APP_LIVE_API=1 可切真实代理；
 3) 在 mockFetch 里补 chat 路由：GET /api/chat/sessions、GET /api/chat/sessions/:id、POST /api/chat/sessions、PATCH /api/chat/sessions/:id、PATCH .../pin、PATCH .../archive、DELETE /api/chat/sessions/:id、POST .../read、GET .../messages/page、POST .../messages、GET .../pending-task、POST /api/tasks/:id/cancel；
 4) fixtures：3 个会话（一个 pinned、一个有未读、一个 archived），每个 8~15 条消息，其中包含 1 条 failure_reason + elapsed_ms 的 assistant 消息、1 条带 quick_actions 的消息；图片附件用 MOCK_IMAGE；
-5) POST messages 写入内存数组（模块级 let），返回 {message_id, task_id, created_at, supports_queue:true}，并在 3 秒后用 setTimeout 追加一条 assistant 消息；cancel 清 pending；
+5) GET .../messages/page 按服务端语义实现：page 0 为最新窗口、页内 created_at 升序、next_cursor 指向页内最旧一条（取尾部 slice，不要 newest-first 反转）；POST messages 写入内存数组时把 attachment_ids 映射成附件对象（模块级注册表），保证 refetch 后图片预览不丢；返回 {message_id, task_id, created_at, supports_queue:true}，并在 3 秒后用 setTimeout 追加一条 assistant 消息；cancel 清 pending；
 6) 不改动任何既有 fixtures 的返回结构与行为。
 边界：只改这三个文件；不动 client.ts。
 验收：cd /home/sjz/Codes/multica-taro && npm run typecheck。
@@ -525,9 +527,9 @@ chat-events：导出 applyChatEvent(queryClient, slug, message): boolean，复�
 - chat:quick_actions → patchMessage(message_id,{quick_actions})；
 - chat:session_read → 失效会话列表并本地置 has_unread=false；
 - chat:session_created/updated/deleted/wakeup_changed、chat:cancel_finalized → 失效会话列表，deleted 额外移除缓存且等于 activeSessionId 时清空 store；
-- task:message 且 payload.chat_session_id → pushRunMessage(task_id,payload)；
-- 其他 task:* → 失效该 slug 下的 pending-task 查询。
-realtime-bridge：在 handleMessage 顶部加分发（chat:* 与 task:message 命中则 return），并删除 process.env.NODE_ENV !== 'production' 早退（dev 代理已就绪）；用 onStatus 检测 disconnected→connected 后 invalidate ['chat']。
+- task:message → 用 task_id 判定是否持有轨迹（run store 已有帧，或该 session 的 pending-task 缓存指向它）：命中则 pushRunMessage 并返回 true；发送响应未回（pending 仍是 temp-* 占位）时首帧先 bufferRunMessage，等真实 taskId 写入时 claimBufferedRun 合并；无 issue_id 的聊天帧一律返回 true；
+- 其他 task:* → 失效该 slug 下的 pending-task 查询；带 chat_session_id 的聊天生命周期事件返回 true 消费掉，只有 issue 运行事件返回 false 交给 bridge 失效 issues。
+realtime-bridge：在 handleMessage 顶部无条件调用 applyChatEvent（返回 true 即 return；内部只接管 chat:* 与 task:*），并删除 process.env.NODE_ENV !== 'production' 早退（dev 代理已就绪）；用 onStatus 检测 disconnected→connected 后 invalidate ['chat']。
 约束：不改 src/hooks/use-chat.ts；不改 app.config.ts、tab-badge 相关文件；字号规则不涉及。
 边界：只改这两个文件。
 验收：cd /home/sjz/Codes/multica-taro && npm run typecheck && npm run build:h5；npm run dev:h5 下 Network 可见 /ws 101。

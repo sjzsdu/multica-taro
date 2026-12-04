@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import {
+  CHAT_TEMP_TASK_PREFIX,
   chatKeys,
   clearPendingTask,
   patchMessage,
@@ -10,6 +11,7 @@ import { useChatRunStore } from '@/stores/chat-run-store'
 import type {
   ChatMessage,
   ChatMessageKind,
+  ChatPendingTask,
   ChatQuickAction,
   ChatSession,
   TaskMessagePayload,
@@ -99,13 +101,67 @@ function patchSessionUnread(
 }
 
 /**
+ * True when this client already holds the live transcript of `taskId`.
+ *
+ * `task:message` is a workspace-wide firehose: every client receives every
+ * run in the workspace, but only the turn the user is watching is worth
+ * caching (MUL-6396). Two signals count as "held":
+ *
+ *   - frames already landed in the run store, and
+ *   - the session's pending-task cache names this task (the chat page registers
+ *     the query when a session opens, before its run starts streaming).
+ *
+ * Frames for a task we do not hold are dropped: the rows are persisted before
+ * they are broadcast, so the next open fetches the whole timeline.
+ */
+function isChatRunHeld(
+  queryClient: QueryClient,
+  slug: string | null,
+  taskId: string,
+): boolean {
+  if (useChatRunStore.getState().runs[taskId] !== undefined) return true
+  return (
+    queryClient.getQueryCache().findAll({
+      queryKey: ['chat', slug, 'session'],
+      predicate: (query) =>
+        query.queryKey[query.queryKey.length - 1] === 'pending-task' &&
+        (query.state.data as ChatPendingTask | undefined)?.task_id === taskId,
+    }).length > 0
+  )
+}
+
+/**
+ * True while this client is waiting for a send response, i.e. a pending task
+ * still carries the optimistic `temp-*` id instead of the real task id. Chat
+ * frames that arrive inside this window cannot be matched to a run yet, so they
+ * are buffered instead of dropped.
+ */
+function isChatSendInFlight(
+  queryClient: QueryClient,
+  slug: string | null,
+): boolean {
+  return (
+    queryClient.getQueryCache().findAll({
+      queryKey: ['chat', slug, 'session'],
+      predicate: (query) => {
+        if (query.queryKey[query.queryKey.length - 1] !== 'pending-task') {
+          return false
+        }
+        const taskId = (query.state.data as ChatPendingTask | undefined)?.task_id
+        return typeof taskId === 'string' && taskId.startsWith(CHAT_TEMP_TASK_PREFIX)
+      },
+    }).length > 0
+  )
+}
+
+/**
  * Routes a realtime `chat:*` / `task:*` event into the React Query caches.
  *
  * Returns true when the event was consumed (the caller should stop routing),
  * false when the bridge should keep dispatching it to the issue/inbox
- * handlers. `task:*` events other than `task:message` still invalidate the
- * chat pending-task queries but are not consumed, because the same event also
- * drives issue detail refreshes.
+ * handlers. Chat lifecycle `task:*` events (they carry `chat_session_id`) are
+ * consumed after invalidating the chat pending-task queries; only issue runs
+ * fall through, because the same event also drives issue detail refreshes.
  */
 export function applyChatEvent(
   queryClient: QueryClient,
@@ -116,15 +172,30 @@ export function applyChatEvent(
   const payload = asRecord(message.payload)
 
   if (type === 'task:message') {
-    const sessionId = payload ? readString(payload, 'chat_session_id') : undefined
+    // The event envelope carries the chat session, the payload never does:
+    // `TaskMessagePayload` has only task_id / issue_id (protocol/messages.go).
     const taskId = payload ? readString(payload, 'task_id') : undefined
-    if (payload && sessionId && taskId) {
+    const issueId = payload ? readString(payload, 'issue_id') : undefined
+    if (payload && taskId && isChatRunHeld(queryClient, slug, taskId)) {
       useChatRunStore
         .getState()
         .pushRunMessage(taskId, payload as unknown as TaskMessagePayload)
+      // Consumed: a chat frame must never invalidate the issue caches.
       return true
     }
-    invalidatePendingTasks(queryClient, slug)
+    // A run with no issue id is a chat run this client is not watching. When the
+    // send response is still in flight its task id is not registered yet, so
+    // hold the first frames instead of losing them.
+    if (!issueId) {
+      if (payload && taskId && isChatSendInFlight(queryClient, slug)) {
+        useChatRunStore
+          .getState()
+          .bufferRunMessage(taskId, payload as unknown as TaskMessagePayload)
+      }
+      return true
+    }
+    // An issue run's streamed frames are high-frequency; the issue detail is
+    // refreshed by the lifecycle events below, not per frame.
     return false
   }
 
@@ -132,6 +203,10 @@ export function applyChatEvent(
     // Progress ticks are high-frequency; the pending-task query polls on its
     // own while a turn is running.
     if (type !== 'task:progress') invalidatePendingTasks(queryClient, slug)
+    // Chat lifecycle events (task:queued / dispatched / completed …) carry
+    // chat_session_id and no issue_id. Consume them so the bridge's generic
+    // task:* branch cannot invalidate the issue list for a chat turn.
+    if (payload && readString(payload, 'chat_session_id')) return true
     return false
   }
 
@@ -144,8 +219,8 @@ export function applyChatEvent(
       const messageId = readString(payload, 'message_id')
       if (!sessionId || !messageId) return true
 
-      // Only patch an already-cached transcript: an unseen session is loaded
-      // fresh when it is opened, so there is nothing to merge into yet.
+      // Only merge into an already-cached transcript: an unseen session is
+      // loaded fresh when it is opened, so there is nothing to write into yet.
       if (queryClient.getQueryData(chatKeys.messages(slug, sessionId)) !== undefined) {
         const role = payload.role === 'user' ? 'user' : 'assistant'
         const next: ChatMessage = {
@@ -156,8 +231,12 @@ export function applyChatEvent(
           task_id: readString(payload, 'task_id') ?? null,
           created_at: readString(payload, 'created_at') ?? new Date().toISOString(),
         }
+        // Merge, never overwrite: this echo has no `attachments`.
         upsertMessage(queryClient, slug, sessionId, next)
       }
+      // The echo is thin, so a refetch is what fills in attachments / elapsed
+      // time and reconciles anything this client did not send itself.
+      queryClient.invalidateQueries({ queryKey: chatKeys.messages(slug, sessionId) })
       invalidateSessions(queryClient, slug)
       return true
     }
@@ -166,17 +245,20 @@ export function applyChatEvent(
       if (!payload) return true
       const sessionId = readString(payload, 'chat_session_id')
       if (!sessionId) return true
+      const taskId = readString(payload, 'task_id')
       const messageId = readString(payload, 'message_id')
       const content = readString(payload, 'content')
+      const cached =
+        queryClient.getQueryData(chatKeys.messages(slug, sessionId)) !== undefined
 
-      if (messageId && content !== undefined) {
+      if (cached && messageId && content !== undefined) {
         const quickActions = readQuickActions(payload)
         const assistant: ChatMessage = {
           id: messageId,
           chat_session_id: sessionId,
           role: 'assistant',
           content,
-          task_id: readString(payload, 'task_id') ?? null,
+          task_id: taskId ?? null,
           created_at: readString(payload, 'created_at') ?? new Date().toISOString(),
           elapsed_ms: readNumber(payload, 'elapsed_ms') ?? null,
           message_kind: readMessageKind(payload) ?? 'message',
@@ -184,12 +266,20 @@ export function applyChatEvent(
         }
         upsertMessage(queryClient, slug, sessionId, assistant)
       } else {
-        // Older servers omit the persisted row; refetch the transcript.
+        // Either the transcript was never fetched here or an older server
+        // omitted the persisted row. Never seed a one-message page — with
+        // `staleTime: Infinity` that stub would masquerade as the whole
+        // history and lose attachments plus pagination.
         queryClient.invalidateQueries({
           queryKey: chatKeys.messages(slug, sessionId),
         })
       }
 
+      // The run's frames stay in the store so the chat page can collapse the
+      // finished transcript instead of dropping the whole block; the page
+      // clears that entry when the next turn starts (`clearRun`). A very early
+      // `chat:done` also adopts frames still waiting on the send response.
+      if (taskId) useChatRunStore.getState().claimBufferedRun(taskId)
       clearPendingTask(queryClient, slug, sessionId)
       invalidateSessions(queryClient, slug)
       return true

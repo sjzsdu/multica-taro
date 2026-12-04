@@ -3,6 +3,9 @@
  *
  * Mirrors `apps/mobile/lib/format-elapsed.ts` and the `failure_reason` /
  * `sessions.new_chat` copy from `apps/mobile/locales/zh-Hans/chat.json`.
+ *
+ * This module is intentionally dependency-free at runtime: UI code imports it
+ * for formatting, so it must not pull in the API client (and through it, Taro).
  */
 
 /** Format elapsed seconds, e.g. `38s`, `2m 5s`, or `2m`. */
@@ -75,6 +78,60 @@ export function failureReasonLabel(reason: string | null | undefined): string {
 /** Display title for a chat session; empty titles fall back to "新聊天". */
 export function chatSessionTitle(title: string | null | undefined): string {
   return title || '新聊天'
+}
+
+/**
+ * Localized copy for the stable `reason_code` values the dispatch gate returns
+ * with a 403/409 on a chat send (`server/internal/dispatch/reason.go`). The
+ * server's `error` string is an English fallback for old clients and must never
+ * reach the user.
+ */
+const CHAT_REASON_LABELS: Record<string, string> = {
+  invocation_not_allowed: '你没有使用该智能体的权限',
+  target_unavailable: '该智能体当前不可用，暂时无法回复',
+  runtime_offline: '该智能体的运行时离线，暂时无法回复',
+  runtime_unusable: '该智能体的运行时无法启动，暂时无法回复',
+  runtime_access_denied: '无法访问该智能体的运行时，暂时无法回复',
+  runtime_profile_missing: '该智能体的运行时缺少必要配置，暂时无法回复',
+  agent_runtime_required: '该智能体未绑定运行时，绑定后才能回复',
+  attribution_blocked: '无法确认本次操作的发起人，暂时无法发送',
+  already_active: '已有进行中的回复，请等它结束后再试',
+  self_trigger_suppressed: '该消息不会触发新的回复',
+  issue_in_triage: '任务还在待分诊状态，暂时无法执行',
+  project_access_blocked: '没有该项目的访问权限',
+}
+
+/**
+ * Localize a chat request failure.
+ *
+ * `ApiError` from `@/api/client` carries `status` / `body` / `message`; those
+ * fields are read structurally here so this module never imports the API layer.
+ * Anything this mapping does not recognize falls back to the error text.
+ */
+export function chatErrorMessage(err: unknown): string {
+  const record =
+    err && typeof err === 'object' ? (err as Record<string, unknown>) : null
+  const status = typeof record?.status === 'number' ? record.status : undefined
+  const body = record?.body
+  const reasonCode =
+    body && typeof body === 'object' && !Array.isArray(body)
+      ? (body as Record<string, unknown>).reason_code
+      : undefined
+  if (typeof reasonCode === 'string' && CHAT_REASON_LABELS[reasonCode]) {
+    return CHAT_REASON_LABELS[reasonCode]
+  }
+
+  const message = err instanceof Error ? err.message : ''
+  const raw = message.toLowerCase()
+  if (raw.includes('agent has no runtime') || raw.includes('no runtime')) {
+    return '该智能体未绑定可用的运行时，暂时无法回复'
+  }
+  if (raw.includes('agent is archived')) return '该智能体已归档，暂时无法回复'
+  if (raw.includes('archived')) return '该对话已归档，取消归档后可继续发送'
+  if (status === 403) return '没有权限执行该操作'
+  if (status === 409) return '操作冲突，请稍后重试'
+  if (status === 0) return '网络连接失败'
+  return message || '操作失败，请稍后重试'
 }
 
 const MARKDOWN_IMAGE_PATTERN = /!\[([^\]]*)\]\(([^)]*)\)/g

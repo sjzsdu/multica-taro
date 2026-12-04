@@ -10,6 +10,7 @@
 import type {
   Agent,
   AppConfig,
+  Attachment,
   ChatMessage,
   ChatMessagesPage,
   ChatPendingTask,
@@ -569,6 +570,19 @@ const CONFIG: AppConfig = {
 
 let chatMessageSeq = 0
 
+/**
+ * Attachments uploaded by this dev client, keyed by id. The real server stores
+ * the attachment rows and joins them when a message is read back, so the mock
+ * keeps its own registry to rebuild `attachments` from `attachment_ids`.
+ */
+const MOCK_ATTACHMENTS: Record<string, Attachment> = {}
+
+/** Remember an uploaded attachment so a later message refetch can resolve it. */
+export function rememberMockAttachment(attachment: Attachment): void {
+  if (!attachment?.id) return
+  MOCK_ATTACHMENTS[attachment.id] = attachment
+}
+
 function makeChatMessage(
   sessionId: string,
   role: ChatMessage['role'],
@@ -612,7 +626,7 @@ const CHAT_MESSAGES: Record<string, ChatMessage[]> = {
       310,
     ),
     makeChatMessage('chat_session_1', 'assistant', '本轮回复中断：agent runtime 60s 内没有返回结果。', 300, {
-      failure_reason: 'runtime_timeout',
+      failure_reason: 'timeout',
       elapsed_ms: 60_000,
     }),
     makeChatMessage('chat_session_1', 'user', '失败那次重试一下，顺便带上埋点数据。', 250),
@@ -643,7 +657,7 @@ const CHAT_MESSAGES: Record<string, ChatMessage[]> = {
     makeChatMessage('chat_session_2', 'assistant', '那需要在查询侧做兼容：缺失 `variant` 时归入 `control`。', 580),
     makeChatMessage('chat_session_2', 'user', '这样会影响灰度结论吗？', 520),
     makeChatMessage('chat_session_2', 'assistant', '本轮回复中断：agent runtime 超时，未能完成数据校验。', 510, {
-      failure_reason: 'runtime_timeout',
+      failure_reason: 'timeout',
       elapsed_ms: 90_000,
     }),
     makeChatMessage('chat_session_2', 'user', '重试一次，重点看 12 月 1 日之后的数据。', 440),
@@ -678,7 +692,7 @@ const CHAT_MESSAGES: Record<string, ChatMessage[]> = {
     makeChatMessage('chat_session_3', 'user', '再补一下每项的预估成本。', 1_250),
     makeChatMessage('chat_session_3', 'assistant', '粗估已完成，最重的一项是首页冷启动优化，约 5 人日。', 1_240),
     makeChatMessage('chat_session_3', 'assistant', '本轮回复中断：agent runtime 未返回结果，请稍后重试。', 1_180, {
-      failure_reason: 'runtime_timeout',
+      failure_reason: 'timeout',
       elapsed_ms: 60_000,
     }),
   ],
@@ -759,6 +773,7 @@ function chatMessagesPage(
   )
   const beforeCreatedAt = params.before_created_at
   const beforeId = params.before_id
+  // Everything strictly older than the cursor, still oldest → newest.
   const windowed = beforeCreatedAt
     ? all.filter(
         (message) =>
@@ -766,10 +781,11 @@ function chatMessagesPage(
           (message.created_at === beforeCreatedAt && beforeId ? message.id < beforeId : false),
       )
     : all
-  const newestFirst = windowed.slice().reverse()
-  const messages = newestFirst.slice(0, limit)
-  const hasMore = newestFirst.length > messages.length
-  const oldest = messages[messages.length - 1]
+  // Match the real endpoint: it windows back from the newest row (`LIMIT`
+  // after a newest-first scan) and then serialises the page chronologically.
+  const messages = windowed.slice(-limit)
+  const hasMore = windowed.length > messages.length
+  const oldest = messages[0]
   return {
     messages,
     limit,
@@ -789,6 +805,11 @@ function sendMockChatMessage(
 ): SendChatMessageResponse {
   const createdAt = new Date().toISOString()
   chatMessageSeq += 1
+  // Resolve ids like the real read path does; without this a refetch after the
+  // reply would drop the uploaded image from the bubble.
+  const attachments = (attachmentIds ?? [])
+    .map((id) => MOCK_ATTACHMENTS[id])
+    .filter((item): item is Attachment => Boolean(item))
   const message: ChatMessage = {
     id: `cmsg_${chatMessageSeq}`,
     chat_session_id: sessionId,
@@ -797,7 +818,7 @@ function sendMockChatMessage(
     task_id: null,
     created_at: createdAt,
     message_kind: 'message',
-    ...(attachmentIds && attachmentIds.length > 0 ? { attachments: [] } : {}),
+    ...(attachments.length > 0 ? { attachments } : {}),
   }
   if (!CHAT_MESSAGES[sessionId]) CHAT_MESSAGES[sessionId] = []
   CHAT_MESSAGES[sessionId].push(message)

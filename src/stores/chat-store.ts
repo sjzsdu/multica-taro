@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import Taro from '@tarojs/taro'
 import type { Attachment } from '@/api/types'
+import { useChatRunStore } from '@/stores/chat-run-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
 
 /** Draft key used before a chat session has been created. */
@@ -134,6 +135,9 @@ useWorkspaceStore.subscribe((state) => {
   const key = storageKeyFor(state.currentSlug)
   if (key === loadedStorageKey) return
   loadedStorageKey = key
+
+  // Run transcripts belong to the workspace that streamed them.
+  useChatRunStore.getState().resetAll()
 
   const persisted = readPersistedChatUi(key)
   useChatStore.setState({

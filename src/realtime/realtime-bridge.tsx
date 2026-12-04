@@ -51,8 +51,9 @@ function handleMessage(
   if (!slug) return
   const { type, payload } = message
 
-  // Chat / task events own their own cache slices. `task:*` other than
-  // `task:message` returns false here and still refreshes the issue views.
+  // Chat / task events own their own cache slices. `chat:*` and chat lifecycle
+  // `task:*` (those carrying a chat session) are consumed there; only issue
+  // runs fall through so the issue views still refresh.
   if (applyChatEvent(queryClient, slug, message)) return
 
   // Progress ticks are high-frequency and nothing on this client renders them.

@@ -43,7 +43,11 @@ export function markChatSessionRead(id: string): Promise<void> {
   return getApiClient().post<void>(`/api/chat/sessions/${id}/read`)
 }
 
-/** One page of messages, newest first; pass `before` to fetch older pages. */
+/**
+ * One page of messages. Page 0 is the newest window and every page serialises
+ * chronologically inside (the server fetches newest-first, then reverses the
+ * window); pass `before` to walk further back in time.
+ */
 export function listChatMessagesPage(
   id: string,
   params: {
