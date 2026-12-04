@@ -50,6 +50,9 @@ export default defineConfig(async (merge) => {
       // Needed at runtime for the PWA worker scope: a relative manifest link
       // would resolve against the SPA's current URL after pushState.
       __H5_BASE__: JSON.stringify(h5Base),
+      // Dev-only switch: TARO_APP_LIVE_API=1 talks to the real proxied API,
+      // otherwise development builds serve local chat/issue fixtures.
+      __LIVE_API__: JSON.stringify(process.env.TARO_APP_LIVE_API === '1'),
     },
     alias: {
       '@': path.resolve(__dirname, '..', 'src'),

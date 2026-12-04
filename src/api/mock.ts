@@ -1,29 +1,35 @@
 /**
  * Development-only mock backend.
  *
- * When `NODE_ENV === 'development'` the API client short-circuits every request
- * to these fixtures, so the app boots straight into a populated workspace with
- * no login. Production builds never import this path at runtime because the
- * flag is false there. Set `TARO_APP_LIVE_API=1` to use the real proxied API
- * while developing.
+ * `USE_MOCK` is true only when the build is a development build and
+ * `TARO_APP_LIVE_API` has not been set. Run `TARO_APP_LIVE_API=1 npm run
+ * dev:h5` to bypass these fixtures and hit the real proxied API while
+ * developing; production builds never import this path at runtime because the
+ * flag is false there.
  */
 import type {
   Agent,
   AppConfig,
+  ChatMessage,
+  ChatMessagesPage,
+  ChatPendingTask,
+  ChatSession,
   Comment,
   InboxItem,
   Issue,
   Member,
   Project,
+  SendChatMessageResponse,
   Squad,
   TimelineEntry,
   User,
   Workspace,
 } from './types'
 
-// `NODE_ENV` is replaced statically by Taro's build, so this stays safe in the
-// browser. Only the dev bundle enables mocks; production builds are real.
-export const USE_MOCK = process.env.NODE_ENV === 'development'
+// `NODE_ENV` and `__LIVE_API__` are replaced statically by Taro's build, so
+// this stays safe in the browser. Only dev builds without an explicit live-API
+// opt-in enable mocks.
+export const USE_MOCK = !__LIVE_API__ && process.env.NODE_ENV === 'development'
 
 const NOW = Date.now()
 const at = (minutesAgo: number): string => new Date(NOW - minutesAgo * 60_000).toISOString()
@@ -551,6 +557,299 @@ const CONFIG: AppConfig = {
   feature_flags: {},
 }
 
+// ---------------------------------------------------------------------------
+// Chat
+//
+// These fixtures let the messaging UI run with neither a backend nor an agent
+// runtime: three sessions cover the pinned / unread / archived states, each
+// with a failure turn and quick actions. Sending a message resolves locally and
+// appends a canned assistant reply after three seconds unless the pending task
+// is cancelled first.
+// ---------------------------------------------------------------------------
+
+let chatMessageSeq = 0
+
+function makeChatMessage(
+  sessionId: string,
+  role: ChatMessage['role'],
+  content: string,
+  minutesAgo: number,
+  extra: Partial<ChatMessage> = {},
+): ChatMessage {
+  chatMessageSeq += 1
+  return {
+    id: `cmsg_${chatMessageSeq}`,
+    chat_session_id: sessionId,
+    role,
+    content,
+    task_id: role === 'assistant' ? `task_chat_${chatMessageSeq}` : null,
+    created_at: at(minutesAgo),
+    message_kind: 'message',
+    ...extra,
+  }
+}
+
+const CHAT_MESSAGES: Record<string, ChatMessage[]> = {
+  chat_session_1: [
+    makeChatMessage('chat_session_1', 'user', '首页冷启动白屏还没解决，麻烦帮我看下 `restoreSession()` 的时序。', 340),
+    makeChatMessage(
+      'chat_session_1',
+      'assistant',
+      '我梳理了一下启动链路：\n\n```ts\nasync function boot() {\n  renderEmptyState()\n  await restoreSession()\n}\n```\n\n' +
+        '空态先于会话恢复渲染，是白屏的直接原因。',
+      332,
+    ),
+    makeChatMessage(
+      'chat_session_1',
+      'user',
+      '这是线上弱网下的截图，首屏大概空白 1.5 秒。\n\n![首屏截图](' + MOCK_IMAGE + ')',
+      320,
+    ),
+    makeChatMessage(
+      'chat_session_1',
+      'assistant',
+      '收到，截图里确实没有骨架屏。建议在路由层加一个 150ms 延迟的骨架屏兜底。',
+      310,
+    ),
+    makeChatMessage('chat_session_1', 'assistant', '本轮回复中断：agent runtime 60s 内没有返回结果。', 300, {
+      failure_reason: 'runtime_timeout',
+      elapsed_ms: 60_000,
+    }),
+    makeChatMessage('chat_session_1', 'user', '失败那次重试一下，顺便带上埋点数据。', 250),
+    makeChatMessage('chat_session_1', 'assistant', '可以，给你两个下一步：', 240, {
+      quick_actions: [
+        { label: '生成骨架屏方案', prompt: '给出骨架屏兜底的实现方案', primary: true },
+        { label: '补埋点', prompt: '列出首屏渲染相关的埋点字段' },
+      ],
+    }),
+    makeChatMessage('chat_session_1', 'user', '方案可以，弱网兜底文案也一起补上。', 200),
+    makeChatMessage(
+      'chat_session_1',
+      'assistant',
+      '已补充文案，并附上效果对比：\n\n![骨架屏效果](' + MOCK_IMAGE + ')',
+      190,
+    ),
+    makeChatMessage('chat_session_1', 'assistant', '第二轮修改已提交，等你在真机上确认。', 15),
+  ],
+  chat_session_2: [
+    makeChatMessage('chat_session_2', 'user', '增长实验的埋点面板能用了，但漏斗数据看起来对不上。', 620),
+    makeChatMessage(
+      'chat_session_2',
+      'assistant',
+      '我先核对事件口径：曝光、进入、提交三个阶段是否都带了 `experiment_id`。',
+      610,
+    ),
+    makeChatMessage('chat_session_2', 'user', '带了，不过老版本客户端没有上报 `variant` 字段。', 590),
+    makeChatMessage('chat_session_2', 'assistant', '那需要在查询侧做兼容：缺失 `variant` 时归入 `control`。', 580),
+    makeChatMessage('chat_session_2', 'user', '这样会影响灰度结论吗？', 520),
+    makeChatMessage('chat_session_2', 'assistant', '本轮回复中断：agent runtime 超时，未能完成数据校验。', 510, {
+      failure_reason: 'runtime_timeout',
+      elapsed_ms: 90_000,
+    }),
+    makeChatMessage('chat_session_2', 'user', '重试一次，重点看 12 月 1 日之后的数据。', 440),
+    makeChatMessage(
+      'chat_session_2',
+      'assistant',
+      '已经重跑：12 月 1 日之后两组的转化率差异在 0.4% 以内，可以认为无显著影响。',
+      430,
+    ),
+    makeChatMessage('chat_session_2', 'user', '把结论整理成一段可以贴到周报里的文字。', 350),
+    makeChatMessage('chat_session_2', 'assistant', '给你两个可选下一步：', 340, {
+      quick_actions: [
+        { label: '查看数据明细', prompt: '展开最近七天的实验数据明细', primary: true },
+        { label: '生成周报段落', prompt: '把结论整理成周报段落' },
+      ],
+    }),
+    makeChatMessage('chat_session_2', 'user', '顺便加一条对比图。', 90),
+    makeChatMessage('chat_session_2', 'assistant', '对比图已生成：\n\n![实验对比](' + MOCK_IMAGE + ')', 30),
+  ],
+  chat_session_3: [
+    makeChatMessage('chat_session_3', 'user', '下季度技术债清单帮我先列个草稿。', 1_600),
+    makeChatMessage('chat_session_3', 'assistant', '草稿按「体验、稳定性、工程效率」三块整理。', 1_590),
+    makeChatMessage('chat_session_3', 'user', '稳定性优先级放最高。', 1_500),
+    makeChatMessage('chat_session_3', 'assistant', '已调整优先级，接下来可以：', 1_490, {
+      quick_actions: [
+        { label: '展开稳定性清单', prompt: '展开稳定性相关的技术债条目', primary: true },
+        { label: '只看移动端', prompt: '筛出移动端相关的技术债' },
+      ],
+    }),
+    makeChatMessage('chat_session_3', 'user', '移动端相关单独标出来。', 1_400),
+    makeChatMessage('chat_session_3', 'assistant', '已用 `[移动端]` 前缀标记了 6 项。', 1_390),
+    makeChatMessage('chat_session_3', 'user', '再补一下每项的预估成本。', 1_250),
+    makeChatMessage('chat_session_3', 'assistant', '粗估已完成，最重的一项是首页冷启动优化，约 5 人日。', 1_240),
+    makeChatMessage('chat_session_3', 'assistant', '本轮回复中断：agent runtime 未返回结果，请稍后重试。', 1_180, {
+      failure_reason: 'runtime_timeout',
+      elapsed_ms: 60_000,
+    }),
+  ],
+}
+
+const CHAT_SESSIONS: ChatSession[] = [
+  {
+    id: 'chat_session_1',
+    workspace_id: WORKSPACE.id,
+    agent_id: 'agent_astro',
+    creator_id: MOCK_USER.id,
+    project_id: 'proj_mobile',
+    title: '首页白屏排查',
+    status: 'active',
+    has_unread: true,
+    unread_count: 1,
+    pinned: true,
+    created_at: at(400),
+    updated_at: at(15),
+  },
+  {
+    id: 'chat_session_2',
+    workspace_id: WORKSPACE.id,
+    agent_id: 'agent_boat',
+    creator_id: MOCK_USER.id,
+    project_id: 'proj_growth',
+    title: '增长实验漏斗对账',
+    status: 'active',
+    has_unread: false,
+    unread_count: 0,
+    pinned: false,
+    created_at: at(700),
+    updated_at: at(30),
+  },
+  {
+    id: 'chat_session_3',
+    workspace_id: WORKSPACE.id,
+    agent_id: 'agent_astro',
+    creator_id: MOCK_USER.id,
+    project_id: null,
+    title: '下季度技术债清单',
+    status: 'archived',
+    has_unread: false,
+    unread_count: 0,
+    pinned: false,
+    created_at: at(1_700),
+    updated_at: at(1_180),
+  },
+]
+
+function chatLastMessage(sessionId: string): ChatSession['last_message'] {
+  const list = CHAT_MESSAGES[sessionId]
+  if (!list || list.length === 0) return null
+  const sorted = [...list].sort((a, b) => a.created_at.localeCompare(b.created_at))
+  const last = sorted[sorted.length - 1]
+  return {
+    content: last.content,
+    role: last.role,
+    created_at: last.created_at,
+    failure_reason: last.failure_reason ?? null,
+    message_kind: last.message_kind,
+  }
+}
+
+function chatSessionView(session: ChatSession): ChatSession {
+  return { ...session, last_message: chatLastMessage(session.id) }
+}
+
+function chatMessagesPage(
+  sessionId: string,
+  params: Record<string, string>,
+): ChatMessagesPage {
+  const limit = Math.max(1, Number(params.limit || 50))
+  const all = [...(CHAT_MESSAGES[sessionId] ?? [])].sort((a, b) =>
+    a.created_at === b.created_at
+      ? a.id.localeCompare(b.id)
+      : a.created_at.localeCompare(b.created_at),
+  )
+  const beforeCreatedAt = params.before_created_at
+  const beforeId = params.before_id
+  const windowed = beforeCreatedAt
+    ? all.filter(
+        (message) =>
+          message.created_at < beforeCreatedAt ||
+          (message.created_at === beforeCreatedAt && beforeId ? message.id < beforeId : false),
+      )
+    : all
+  const newestFirst = windowed.slice().reverse()
+  const messages = newestFirst.slice(0, limit)
+  const hasMore = newestFirst.length > messages.length
+  const oldest = messages[messages.length - 1]
+  return {
+    messages,
+    limit,
+    has_more: hasMore,
+    next_cursor: hasMore && oldest ? { created_at: oldest.created_at, id: oldest.id } : null,
+  }
+}
+
+// Pending turn per session, plus the timer that will append the mock reply.
+const CHAT_PENDING: Record<string, ChatPendingTask> = {}
+const CHAT_REPLY_TIMERS: Record<string, ReturnType<typeof setTimeout>> = {}
+
+function sendMockChatMessage(
+  sessionId: string,
+  content: string,
+  attachmentIds?: string[],
+): SendChatMessageResponse {
+  const createdAt = new Date().toISOString()
+  chatMessageSeq += 1
+  const message: ChatMessage = {
+    id: `cmsg_${chatMessageSeq}`,
+    chat_session_id: sessionId,
+    role: 'user',
+    content,
+    task_id: null,
+    created_at: createdAt,
+    message_kind: 'message',
+    ...(attachmentIds && attachmentIds.length > 0 ? { attachments: [] } : {}),
+  }
+  if (!CHAT_MESSAGES[sessionId]) CHAT_MESSAGES[sessionId] = []
+  CHAT_MESSAGES[sessionId].push(message)
+
+  const session = CHAT_SESSIONS.find((item) => item.id === sessionId)
+  if (session) {
+    session.updated_at = createdAt
+    session.has_unread = false
+    session.unread_count = 0
+  }
+
+  const taskId = `task_chat_${Date.now().toString(36)}`
+  CHAT_PENDING[sessionId] = {
+    task_id: taskId,
+    status: 'running',
+    created_at: createdAt,
+    supports_queue: true,
+  }
+  CHAT_REPLY_TIMERS[taskId] = setTimeout(() => {
+    delete CHAT_REPLY_TIMERS[taskId]
+    delete CHAT_PENDING[sessionId]
+    chatMessageSeq += 1
+    const repliedAt = new Date().toISOString()
+    CHAT_MESSAGES[sessionId].push({
+      id: `cmsg_${chatMessageSeq}`,
+      chat_session_id: sessionId,
+      role: 'assistant',
+      content: '已收到你的消息，这是本地 mock 回复。',
+      task_id: taskId,
+      created_at: repliedAt,
+      message_kind: 'message',
+    })
+    if (session) session.updated_at = repliedAt
+  }, 3_000)
+
+  return {
+    message_id: message.id,
+    task_id: taskId,
+    created_at: createdAt,
+    supports_queue: true,
+  }
+}
+
+function cancelMockChatTask(taskId: string): void {
+  const timer = CHAT_REPLY_TIMERS[taskId]
+  if (timer) clearTimeout(timer)
+  delete CHAT_REPLY_TIMERS[taskId]
+  for (const sessionId of Object.keys(CHAT_PENDING)) {
+    if (CHAT_PENDING[sessionId]?.task_id === taskId) delete CHAT_PENDING[sessionId]
+  }
+}
+
 function parseQuery(query: string): Record<string, string> {
   const out: Record<string, string> = {}
   if (!query) return out
@@ -756,6 +1055,107 @@ export function mockFetch<T>(path: string, init?: RequestInit): T {
       return (issue ?? ISSUES[0]) as T
     }
     if (method === 'DELETE') return undefined as T
+  }
+
+  // Chat
+  if (pathname === '/api/chat/sessions' && method === 'GET') {
+    const status = params.status || 'all'
+    const sessions = CHAT_SESSIONS.filter(
+      (session) => status === 'all' || session.status === status,
+    )
+      .sort((a, b) => {
+        if (Boolean(a.pinned) !== Boolean(b.pinned)) return a.pinned ? -1 : 1
+        return b.updated_at.localeCompare(a.updated_at)
+      })
+      .map(chatSessionView)
+    return sessions as T
+  }
+  if (pathname === '/api/chat/sessions' && method === 'POST') {
+    const createdAt = new Date().toISOString()
+    const session: ChatSession = {
+      id: `chat_session_${Date.now().toString(36)}`,
+      workspace_id: WORKSPACE.id,
+      agent_id: String(body?.agent_id ?? 'agent_astro'),
+      creator_id: MOCK_USER.id,
+      project_id: (body?.project_id as string) ?? null,
+      title: String(body?.title ?? '新的对话'),
+      status: 'active',
+      has_unread: false,
+      unread_count: 0,
+      pinned: false,
+      created_at: createdAt,
+      updated_at: createdAt,
+    }
+    CHAT_SESSIONS.unshift(session)
+    CHAT_MESSAGES[session.id] = []
+    return chatSessionView(session) as T
+  }
+  const chatMessagesPageMatch = pathname.match(
+    /^\/api\/chat\/sessions\/([^/]+)\/messages\/page$/,
+  )
+  if (chatMessagesPageMatch && method === 'GET') {
+    return chatMessagesPage(chatMessagesPageMatch[1]!, params) as T
+  }
+  const chatMessagesMatch = pathname.match(/^\/api\/chat\/sessions\/([^/]+)\/messages$/)
+  if (chatMessagesMatch && method === 'POST') {
+    return sendMockChatMessage(
+      chatMessagesMatch[1]!,
+      String(body?.content ?? ''),
+      body?.attachment_ids as string[] | undefined,
+    ) as T
+  }
+  const chatPendingMatch = pathname.match(/^\/api\/chat\/sessions\/([^/]+)\/pending-task$/)
+  if (chatPendingMatch && method === 'GET') {
+    return (CHAT_PENDING[chatPendingMatch[1]!] ?? {}) as T
+  }
+  const chatReadMatch = pathname.match(/^\/api\/chat\/sessions\/([^/]+)\/read$/)
+  if (chatReadMatch && method === 'POST') {
+    const session = CHAT_SESSIONS.find((item) => item.id === chatReadMatch[1])
+    if (session) {
+      session.has_unread = false
+      session.unread_count = 0
+    }
+    return undefined as T
+  }
+  const chatFlagMatch = pathname.match(/^\/api\/chat\/sessions\/([^/]+)\/(pin|archive)$/)
+  if (chatFlagMatch && method === 'PATCH') {
+    const session = CHAT_SESSIONS.find((item) => item.id === chatFlagMatch[1])
+    if (session) {
+      if (chatFlagMatch[2] === 'pin') session.pinned = Boolean(body?.pinned)
+      if (chatFlagMatch[2] === 'archive') {
+        session.status = body?.archived ? 'archived' : 'active'
+      }
+      session.updated_at = new Date().toISOString()
+    }
+    return (session ? chatSessionView(session) : undefined) as T
+  }
+  const chatSessionMatch = pathname.match(/^\/api\/chat\/sessions\/([^/]+)$/)
+  if (chatSessionMatch) {
+    const sessionId = chatSessionMatch[1]!
+    const session = CHAT_SESSIONS.find((item) => item.id === sessionId)
+    if (method === 'GET') {
+      return (session ? chatSessionView(session) : undefined) as T
+    }
+    if (method === 'PATCH') {
+      const nextTitle = body?.title
+      if (session && typeof nextTitle === 'string') {
+        session.title = nextTitle
+        session.updated_at = new Date().toISOString()
+      }
+      return (session ? chatSessionView(session) : undefined) as T
+    }
+    if (method === 'DELETE') {
+      const index = CHAT_SESSIONS.findIndex((item) => item.id === sessionId)
+      if (index >= 0) CHAT_SESSIONS.splice(index, 1)
+      delete CHAT_MESSAGES[sessionId]
+      delete CHAT_PENDING[sessionId]
+      return undefined as T
+    }
+  }
+  const cancelTaskMatch = pathname.match(/^\/api\/tasks\/([^/]+)\/cancel$/)
+  if (cancelTaskMatch && method === 'POST') {
+    cancelMockChatTask(cancelTaskMatch[1]!)
+    return undefined as T
   }
 
   // Inbox
