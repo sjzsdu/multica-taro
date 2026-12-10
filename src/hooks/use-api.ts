@@ -83,6 +83,38 @@ export function useAgents() {
   })
 }
 
+export function useAgent(id: string) {
+  const slug = useSlug()
+  return useQuery({
+    queryKey: ['workspace', slug, 'agent', id] as const,
+    queryFn: () => workspaceApi.getAgent(id),
+    enabled: !!id && !!slug,
+  })
+}
+
+export function useUpdateAgent() {
+  const queryClient = useQueryClient()
+  const slug = useSlug()
+  return useMutation({
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof workspaceApi.updateAgent>[1] }) =>
+      workspaceApi.updateAgent(id, data),
+    onSuccess: (agent, { id }) => {
+      queryClient.setQueryData<Agent>(['workspace', slug, 'agent', id], agent)
+      queryClient.invalidateQueries({ queryKey: queryKeys.agents(slug) })
+    },
+    onError: (err) => Taro.showToast({ title: errorMessage(err), icon: 'none' }),
+  })
+}
+
+export function useRuntimes() {
+  const slug = useSlug()
+  return useQuery({
+    queryKey: ['workspace', slug, 'runtimes'] as const,
+    queryFn: () => workspaceApi.listRuntimes(),
+    enabled: !!slug,
+  })
+}
+
 export function useSquads() {
   const slug = useSlug()
   return useQuery({

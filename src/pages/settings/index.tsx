@@ -112,6 +112,16 @@ export default function SettingsPage() {
             </View>
             <View
               className='settings__row'
+              onClick={() => void Taro.navigateTo({ url: '/pages/agents/index' })}
+            >
+              <Text className='settings__row-label'>智能体</Text>
+              <View className='settings__row-value'>
+                <Text className='settings__row-text'>管理运行时和模型</Text>
+                <Chevron />
+              </View>
+            </View>
+            <View
+              className='settings__row'
               onClick={() => void Taro.navigateTo({ url: '/pages/inbox-archive/index' })}
             >
               <Text className='settings__row-label'>已归档通知</Text>

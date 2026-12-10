@@ -83,8 +83,90 @@ export interface Agent {
   invocation_targets?: { target_type: 'workspace' | 'member' | 'team'; target_id: string | null }[]
   status?: 'idle' | 'working' | 'blocked' | 'error' | 'offline'
   archived_at?: string | null
+  /** Model override — null/undefined means "use runtime default". */
+  model?: string | null
+  /** Thinking/reasoning level override. Empty string clears the override. */
+  thinking_level?: string | null
+  /** Service tier override (Codex). Empty string clears the override. */
+  service_tier?: string | null
+  /** Agent identity instructions (full system prompt for the AI tool). */
+  instructions?: string
+  /** Override runtime provider config as a JSON blob. */
+  runtime_config?: Record<string, unknown> | null
+  max_concurrent_tasks?: number | null
+  custom_args?: string[]
+  conversation_starters?: { label: string; prompt: string }[]
   created_at: string
   updated_at: string
+}
+
+export interface UpdateAgentRequest {
+  name?: string
+  description?: string
+  instructions?: string
+  conversation_starters?: { label: string; prompt: string }[]
+  avatar_url?: string
+  runtime_id?: string
+  runtime_config?: Record<string, unknown> | null
+  custom_args?: string[]
+  visibility?: string
+  permission_mode?: 'private' | 'public_to'
+  invocation_targets?: { target_type: 'workspace' | 'member' | 'team'; target_id: string | null }[]
+  status?: string
+  max_concurrent_tasks?: number
+  model?: string
+  thinking_level?: string
+  service_tier?: string
+}
+
+export interface RuntimeModelThinkingLevel {
+  value: string
+  label: string
+  description?: string
+}
+
+export interface RuntimeModelThinking {
+  supported_levels: RuntimeModelThinkingLevel[]
+  default_level?: string
+}
+
+export interface RuntimeModelServiceTier {
+  value: string
+  label: string
+}
+
+export interface RuntimeModel {
+  id: string
+  label: string
+  provider?: string
+  default?: boolean
+  thinking?: RuntimeModelThinking
+  service_tiers?: RuntimeModelServiceTier[]
+  supports_explicit_standard_service_tier?: boolean
+}
+
+export interface AgentRuntime {
+  id: string
+  workspace_id: string
+  daemon_id: string | null
+  name: string
+  custom_name?: string | null
+  runtime_mode: 'local' | 'cloud'
+  provider: string
+  launch_header?: string
+  status: 'online' | 'offline'
+  device_info?: string
+  metadata?: Record<string, unknown>
+  owner_id: string | null
+  visibility: 'private' | 'public'
+  shared_with?: string[]
+  profile_id?: string | null
+  max_concurrent_tasks?: number | null
+  last_seen_at?: string | null
+  created_at: string
+  updated_at: string
+  /** Known models this runtime can run. Only populated by certain endpoints. */
+  models?: RuntimeModel[]
 }
 
 export interface Squad {

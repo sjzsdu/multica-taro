@@ -287,7 +287,7 @@ export default function IssueDetailPage() {
   }, [commentDraft, draftKey, issueId])
   const [pendingImages, setPendingImages] = useState<PendingImage[]>([])
   const [composerFocused, setComposerFocused] = useState(false)
-  const [replyTo, setReplyTo] = useState<{ id: string; author: string } | null>(null)
+  const [replyTo, setReplyTo] = useState<{ id: string; author: string; preview?: string } | null>(null)
   const [mentions, setMentions] = useState<MentionMarker[]>([])
   const mentionMatch = commentDraft.match(/(?:^|\s)@([^\s@]*)$/)
   const mentionQuery = mentionMatch ? mentionMatch[1] : null
@@ -827,20 +827,21 @@ export default function IssueDetailPage() {
                       key={`${entry.type}-${entry.id}`}
                       entry={entry}
                       parent={entry.parent_id ? commentMap.get(entry.parent_id) : undefined}
+                      onReply={(target) => {
+                        setReplyTo({
+                          id: target.id,
+                          author: target.actor_name || '成员',
+                          preview: commentPreview(target.content || ''),
+                        })
+                        // Scroll composer into view so the user sees the reply
+                        // context immediately after tapping.
+                        Taro.pageScrollTo({
+                          selector: '#composer-area',
+                          duration: 200,
+                        })
+                      }}
                     />
                   ))}
-                  <View
-                    className='timeline__segment-append'
-                    onClick={() => {
-                      const root = commentMap.get(row.rootId)
-                      setReplyTo({
-                        id: row.rootId,
-                        author: root?.actor_name || '成员',
-                      })
-                    }}
-                  >
-                    <Text className='timeline__segment-append-text'>＋ 追加评论</Text>
-                  </View>
                 </View>
               ) : (
                 <ActivityGroup
@@ -871,17 +872,24 @@ export default function IssueDetailPage() {
         <View className='detail__scroll-space' />
       </ScrollView>
 
-      <View className='detail__composer-area'>
+      <View id='composer-area' className='detail__composer-area'>
         {replyTo ? (
-          <View className='detail__reply-bar'>
-            <Text className='detail__reply-bar-text'>
-              追加到 {replyTo.author} 这一轮
-            </Text>
+          <View className='detail__reply-context'>
+            <View className='detail__reply-context-left'>
+              <Text className='detail__reply-context-label'>
+                Replying to @{replyTo.author}
+              </Text>
+              {replyTo.preview ? (
+                <Text className='detail__reply-context-preview'>
+                  {replyTo.preview}
+                </Text>
+              ) : null}
+            </View>
             <Text
-              className='detail__reply-bar-cancel'
+              className='detail__reply-context-close'
               onClick={() => setReplyTo(null)}
             >
-              取消
+              ✕
             </Text>
           </View>
         ) : null}
@@ -1088,9 +1096,11 @@ function ActivityGroup({
 function TimelineRow({
   entry,
   parent,
+  onReply,
 }: {
   entry: TimelineEntry
   parent?: TimelineEntry
+  onReply?: (entry: TimelineEntry) => void
 }) {
   const content = entry.content?.trim() || (entry.deleted_at ? '该评论已删除' : '')
   const commentBlocks = useMemo(() => parseMarkdown(content).blocks, [content])
@@ -1167,6 +1177,18 @@ function TimelineRow({
           </View>
         ) : null}
       </View>
+      {onReply ? (
+        <View
+          className='timeline__reply-btn'
+          onClick={(e) => {
+            e.stopPropagation()
+            onReply(entry)
+          }}
+        >
+          <Text className='timeline__reply-btn-icon'>↩</Text>
+          <Text className='timeline__reply-btn-label'>回复</Text>
+        </View>
+      ) : null}
     </View>
   )
 }

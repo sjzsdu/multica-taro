@@ -10,6 +10,8 @@ export default defineAppConfig({
     'pages/inbox-archive/index',
     'pages/chat/index',
     'pages/chat-sessions/index',
+    'pages/agents/index',
+    'pages/agent-detail/index',
   ],
   window: {
     backgroundTextStyle: 'light',
