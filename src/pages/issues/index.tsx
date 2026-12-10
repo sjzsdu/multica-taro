@@ -14,7 +14,7 @@ import {
   StatusBadge,
 } from '@/components/ui'
 import { useAuthGuard } from '@/hooks/use-auth-guard'
-import { useActors, useBatchUpdateIssues, useChildProgress, useIssueChildren, useIssues, useMembers } from '@/hooks/use-api'
+import { useActors, useBatchUpdateIssues, useChildProgress, useIssueChildren, useIssues, useMembers, useProjects } from '@/hooks/use-api'
 import { useAuthStore } from '@/stores/auth-store'
 import { useAppearanceStore } from '@/stores/appearance-store'
 import { useWorkspaceStore } from '@/stores/workspace-store'
@@ -22,10 +22,11 @@ import { errorMessage } from '@/api/client'
 import type { ListIssuesParams, Issue } from '@/api/types'
 import { TabBadge } from '@/components/tab-badge'
 import { ListSkeleton } from '@/components/skeleton'
-import { formatDate, isOverdue, STATUS_ORDER } from '@/utils/format'
+import { formatDate, isOverdue, PRIORITY_ORDER, priorityMeta, STATUS_ORDER } from '@/utils/format'
 import './index.scss'
 
 type QuickView = 'all' | 'mine' | 'in_progress' | 'done'
+type GroupBy = 'none' | 'status' | 'project' | 'assignee' | 'priority'
 
 /** List scroll offsets per workspace + filter combination. */
 const issueListScrollPositions = new Map<string, number>()
@@ -250,6 +251,8 @@ export default function IssuesPage() {
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<string>('all')
   const [statusSheetOpen, setStatusSheetOpen] = useState(false)
+  const [groupBy, setGroupBy] = useState<GroupBy>('none')
+  const [groupSheetOpen, setGroupSheetOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
   const [selectionMode, setSelectionMode] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -289,7 +292,7 @@ export default function IssuesPage() {
     return next
   }, [debouncedSearch, view, statusFilter, currentMemberId])
 
-  const listScrollKey = `${slug ?? ''}|${viewMode}|${view}|${statusFilter}|${debouncedSearch}|${
+  const listScrollKey = `${slug ?? ''}|${viewMode}|${view}|${statusFilter}|${groupBy}|${debouncedSearch}|${
     currentMemberId ?? ''
   }`
 
@@ -327,6 +330,89 @@ export default function IssuesPage() {
     }
     return map
   }, [progressQuery.data])
+
+  const projectsQuery = useProjects()
+  const projectMap = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const project of projectsQuery.data ?? []) {
+      map.set(project.id, project.title)
+    }
+    return map
+  }, [projectsQuery.data])
+
+  /** Grouped list of issues for the current `groupBy` dimension. null when
+   *  grouping is disabled or in tree view (which has its own structure). */
+  const groupedIssues = useMemo<{ key: string; label: string; items: Issue[] }[] | null>(() => {
+    if (groupBy === 'none' || viewMode !== 'list') return null
+    const buckets = new Map<string, Issue[]>()
+    const labelMap = new Map<string, string>()
+    for (const issue of issues) {
+      let key: string
+      let label: string
+      if (groupBy === 'status') {
+        key = issue.status
+        label = STATUS_ORDER.find((s) => s.key === issue.status)?.label || issue.status_name || issue.status
+      } else if (groupBy === 'project') {
+        key = issue.project_id || '__none__'
+        label = issue.project_id ? projectMap.get(issue.project_id) || issue.project_id : '无项目'
+      } else if (groupBy === 'assignee') {
+        key = issue.assignee_id || '__none__'
+        if (issue.assignee_id) {
+          const actor = actors.find(issue.assignee_type, issue.assignee_id)
+          label = actor?.name || issue.assignee_id
+        } else {
+          label = '未指派'
+        }
+      } else {
+        key = issue.priority || 'none'
+        label = priorityMeta(issue.priority).label
+      }
+      if (!buckets.has(key)) {
+        buckets.set(key, [])
+        labelMap.set(key, label)
+      }
+      buckets.get(key)!.push(issue)
+    }
+    const order = [...buckets.keys()]
+    if (groupBy === 'status') {
+      order.sort((a, b) => {
+        const ai = STATUS_ORDER.findIndex((s) => s.key === a)
+        const bi = STATUS_ORDER.findIndex((s) => s.key === b)
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)
+      })
+    } else if (groupBy === 'priority') {
+      order.sort((a, b) => {
+        const ai = PRIORITY_ORDER.indexOf(a as (typeof PRIORITY_ORDER)[number])
+        const bi = PRIORITY_ORDER.indexOf(b as (typeof PRIORITY_ORDER)[number])
+        return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi)
+      })
+    } else {
+      order.sort((a, b) => (buckets.get(b)!.length - buckets.get(a)!.length))
+    }
+    return order.map((key) => ({
+      key,
+      label: labelMap.get(key) || key,
+      items: buckets.get(key)!,
+    }))
+  }, [issues, groupBy, viewMode, projectMap, actors])
+
+  const groupLabel = (value: GroupBy): string => {
+    switch (value) {
+      case 'status': return '状态'
+      case 'project': return '项目'
+      case 'assignee': return '负责人'
+      case 'priority': return '优先级'
+      default: return '不分组'
+    }
+  }
+
+  const groupOptions = [
+    { key: 'none', label: '不分组', active: groupBy === 'none' },
+    { key: 'status', label: '按状态', active: groupBy === 'status' },
+    { key: 'project', label: '按项目', active: groupBy === 'project' },
+    { key: 'assignee', label: '按负责人', active: groupBy === 'assignee' },
+    { key: 'priority', label: '按优先级', active: groupBy === 'priority' },
+  ]
 
   const toggleExpanded = (id: string) => {
     setExpanded((prev) => {
@@ -476,6 +562,11 @@ export default function IssuesPage() {
               ? '筛选状态'
               : STATUS_ORDER.find((item) => item.key === statusFilter)?.label || statusFilter}
           </Chip>
+          {viewMode === 'list' ? (
+            <Chip active={groupBy !== 'none'} onClick={() => setGroupSheetOpen(true)}>
+              {groupBy === 'none' ? '分组' : `分组: ${groupLabel(groupBy)}`}
+            </Chip>
+          ) : null}
         </ScrollView>
       </PageHeader>
 
@@ -531,6 +622,33 @@ export default function IssuesPage() {
               />
             ))}
           </View>
+        ) : groupedIssues ? (
+          <View className='issues__groups'>
+            {groupedIssues.map((group) => (
+              <View key={group.key} className='issue-group'>
+                <View className='issue-group__head'>
+                  <Text className='issue-group__title'>{group.label}</Text>
+                  <Text className='issue-group__count'>{group.items.length}</Text>
+                </View>
+                <View className='issue-group__items'>
+                  {group.items.map((issue) => (
+                    <IssueCard
+                      key={issue.id}
+                      issue={issue}
+                      findActor={actors.find}
+                      selectionMode={selectionMode}
+                      selected={selectedIds.has(issue.id)}
+                      onToggleSelect={() => toggleSelected(issue.id)}
+                      onLongPress={() => enterSelection(issue.id)}
+                      onOpen={() =>
+                        void Taro.navigateTo({ url: `/pages/issue-detail/index?id=${issue.id}` })
+                      }
+                    />
+                  ))}
+                </View>
+              </View>
+            ))}
+          </View>
         ) : (
           <View className='issues__cards'>
             {issues.map((issue) => (
@@ -573,6 +691,18 @@ export default function IssuesPage() {
           setStatusSheetOpen(false)
         }}
         onClose={() => setStatusSheetOpen(false)}
+      />
+
+      <OptionSheet
+        visible={groupSheetOpen}
+        title='分组方式'
+        subtitle='按维度把任务分组展示'
+        options={groupOptions}
+        onSelect={(key) => {
+          setGroupBy(key as GroupBy)
+          setGroupSheetOpen(false)
+        }}
+        onClose={() => setGroupSheetOpen(false)}
       />
 
       {selectionMode ? (

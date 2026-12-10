@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient, useInfiniteQuery, keepPreviousData } from '@tanstack/react-query'
 import Taro from '@tarojs/taro'
 import * as inboxApi from '@/api/endpoints/inbox'
 import * as issuesApi from '@/api/endpoints/issues'
@@ -213,6 +213,10 @@ export function useIssues(
     },
     enabled: enabled && !!slug,
     staleTime: 15_000,
+    // Keep previous data while a new filter is loading so the list doesn't
+    // flash empty / skeleton when the user switches quick views or status
+    // filters from the header chips.
+    placeholderData: keepPreviousData,
   })
 }
 
