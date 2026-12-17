@@ -53,6 +53,7 @@
   }
 
   &__card {
+    position: relative;
     width: 100%;
     box-sizing: border-box;
     margin-top: 32px;
@@ -60,6 +61,25 @@
     background: var(--surface);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
+  }
+
+  &__cancel {
+    position: absolute;
+    top: 20px;
+    right: 16px;
+    padding: 4px 8px;
+    border-radius: var(--radius-sm);
+    transition: background 0.16s ease;
+
+    &:active {
+      background: var(--surface-sunken);
+    }
+  }
+
+  &__cancel-text {
+    font-size: calc(13px * var(--font-scale));
+    font-weight: 500;
+    color: var(--text-tertiary);
   }
 
   &__heading {

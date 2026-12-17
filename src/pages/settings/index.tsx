@@ -36,6 +36,7 @@ const TASK_VIEW_OPTIONS: { key: TaskView; label: string }[] = [
 export default function SettingsPage() {
   const status = useAuthGuard()
   const user = useAuthStore((state) => state.user)
+  const accounts = useAuthStore((state) => state.accounts)
   const logout = useAuthStore((state) => state.logout)
   const workspace = useWorkspaceStore((state) => state.currentWorkspace)
   const fontScale = useAppearanceStore((state) => state.fontScale)
@@ -69,13 +70,21 @@ export default function SettingsPage() {
 
   const handleLogout = async () => {
     const result = await Taro.showModal({
-      title: '退出登录',
-      content: '退出后需要重新用邮箱验证码登录。',
+      title: '退出当前账号',
+      content:
+        accounts.length > 1
+          ? '退出后将自动切换到其他已登录账号。'
+          : '退出后需要重新用邮箱验证码登录。',
       confirmText: '退出',
       confirmColor: '#D92D20',
     })
     if (!result.confirm) return
-    await logout()
+    const outcome = await logout()
+    if (outcome === 'switched') {
+      Taro.showToast({ title: '已切换账号', icon: 'none' })
+      void Taro.reLaunch({ url: '/pages/inbox/index' })
+      return
+    }
     void Taro.reLaunch({ url: '/pages/login/index' })
   }
 
@@ -86,11 +95,33 @@ export default function SettingsPage() {
       <PageHeader title='我的' subtitle='账号与工作区设置' />
 
       <ScrollView className='screen__body settings__scroll' scrollY>
-        <View className='settings__profile'>
+        <View
+          className='settings__profile'
+          onClick={() => void Taro.navigateTo({ url: '/pages/accounts/index' })}
+        >
           <Avatar src={user?.avatar_url} name={user?.name || user?.email} size='lg' />
           <View className='settings__profile-info'>
             <Text className='settings__name'>{user?.name || '未命名用户'}</Text>
             <Text className='settings__email'>{user?.email}</Text>
+          </View>
+          <Chevron />
+        </View>
+
+        <View className='settings__group'>
+          <Text className='settings__group-title'>账号</Text>
+          <View className='settings__card'>
+            <View
+              className='settings__row'
+              onClick={() => void Taro.navigateTo({ url: '/pages/accounts/index' })}
+            >
+              <Text className='settings__row-label'>切换账号</Text>
+              <View className='settings__row-value'>
+                <Text className='settings__row-text'>
+                  {accounts.length > 1 ? `已登录 ${accounts.length} 个` : '添加账号'}
+                </Text>
+                <Chevron />
+              </View>
+            </View>
           </View>
         </View>
 
@@ -156,7 +187,9 @@ export default function SettingsPage() {
         </View>
 
         <View className='settings__logout' onClick={() => void handleLogout()}>
-          <Text className='settings__logout-text'>退出登录</Text>
+          <Text className='settings__logout-text'>
+            {accounts.length > 1 ? '退出当前账号' : '退出登录'}
+          </Text>
         </View>
 
         <Text className='settings__footnote'>Multica · 人和智能体协作处理任务</Text>

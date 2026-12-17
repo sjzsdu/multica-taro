@@ -12,6 +12,11 @@
     background: var(--surface);
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-card);
+    transition: background 0.16s ease;
+
+    &:active {
+      background: var(--surface-sunken);
+    }
   }
 
   &__profile-info {

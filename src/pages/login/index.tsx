@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { View, Text, Input } from '@tarojs/components'
-import Taro from '@tarojs/taro'
+import Taro, { useRouter } from '@tarojs/taro'
 import { useAuthStore } from '@/stores/auth-store'
 import { errorMessage } from '@/api/client'
 import './index.scss'
@@ -8,6 +8,11 @@ import './index.scss'
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export default function LoginPage() {
+  const router = useRouter()
+  // `?mode=add` opens this page from the account switcher while signed in;
+  // it must not bounce straight back to the inbox in that case.
+  const addMode = router.params?.mode === 'add'
+
   const status = useAuthStore((state) => state.status)
   const sendCode = useAuthStore((state) => state.sendCode)
   const login = useAuthStore((state) => state.login)
@@ -21,10 +26,10 @@ export default function LoginPage() {
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   useEffect(() => {
-    if (status === 'authenticated') {
+    if (status === 'authenticated' && !addMode) {
       Taro.switchTab({ url: '/pages/inbox/index' })
     }
-  }, [status])
+  }, [status, addMode])
 
   useEffect(() => {
     return () => {
@@ -114,10 +119,19 @@ export default function LoginPage() {
       </View>
 
       <View className='login__card'>
+        {addMode ? (
+          <View className='login__cancel' onClick={() => void Taro.navigateBack()}>
+            <Text className='login__cancel-text'>取消</Text>
+          </View>
+        ) : null}
         {step === 'email' ? (
           <>
-            <Text className='login__heading'>登录工作区</Text>
-            <Text className='login__hint'>我们会向你的邮箱发送一次性验证码。</Text>
+            <Text className='login__heading'>{addMode ? '添加账号' : '登录工作区'}</Text>
+            <Text className='login__hint'>
+              {addMode
+                ? '登录后会加入本机已登录账号，之后可随时切换。我们会向该邮箱发送一次性验证码。'
+                : '我们会向你的邮箱发送一次性验证码。'}
+            </Text>
 
             <View className='login__field'>
               <Text className='field-label'>邮箱</Text>

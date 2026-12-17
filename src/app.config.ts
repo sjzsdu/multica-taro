@@ -7,6 +7,7 @@ export default defineAppConfig({
     'pages/issue-detail/index',
     'pages/create/index',
     'pages/workspace/index',
+    'pages/accounts/index',
     'pages/inbox-archive/index',
     'pages/chat/index',
     'pages/chat-sessions/index',
