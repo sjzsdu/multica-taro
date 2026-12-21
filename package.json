@@ -29,7 +29,7 @@
     "ios >= 12"
   ],
   "dependencies": {
-    "@capacitor/android": "^7.6.11",
+    "@capacitor/android": "^9.2.0",
     "@capacitor/core": "^7.6.11",
     "@capacitor/status-bar": "^7.0.6",
     "@tanstack/react-query": "^5.108.4",
